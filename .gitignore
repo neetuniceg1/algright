@@ -18,3 +18,16 @@ results.zip
 
 # Ignore VS Code AI rules
 .github/instructions/codacy.instructions.md
+
+# Generated research/viva documents and their generators (local deliverables, not source code)
+BRD_*.md
+BRD_*.docx
+BRD_*.pptx
+Paper_Tables_Filled.md
+Viva_Questions_Answers.xlsx
+make_paper_tables.py
+make_viva_excel.py
+view_data.py
+
+# Real-time controller phase-1 generated run outputs
+realtime_lr_rest_controller/runs/
