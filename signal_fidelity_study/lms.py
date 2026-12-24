@@ -1,7 +1,7 @@
 """Self-contained LMS line-noise canceller with convergence diagnostics.
 
 Verified Padasip LMS update (padasip.filters.lms.FilterLMS):
-    y(k)     = x(k)^T w(k),  w(0) = 0
+    y(k)     = x(k)^T w(k),  w(0) ~ N(0, 0.5^2) per channel (padasip default)
     e(k)     = d(k) - y(k)
     w(k + 1) = w(k) + mu * e(k) * x(k)
     stability: |1 - mu * ||x(k)||^2| <= 1
@@ -108,22 +108,77 @@ class LineNoiseCanceller:
         }
 
 
-def apply_lms(X, config, channel_axis=1):
-    """Apply LMS per trial to (n_trials, n_channels, n_samples) data.
+def _chunk_convergence_summaries(errors, w_start, w_end, config):
+    """Build the same per-trial convergence diagnostics as LineNoiseCanceller."""
+    n = errors.shape[-1]
+    edge = max(1, n // 10)
+    early = np.sqrt(np.mean(errors[:, :, :edge] ** 2, axis=2))
+    late = np.sqrt(np.mean(errors[:, :, -edge:] ** 2, axis=2))
+    start_norm = np.sqrt(np.sum(w_start ** 2, axis=2))
+    end_norm = np.sqrt(np.sum(w_end ** 2, axis=2))
+    summaries = []
+    for i in range(errors.shape[0]):
+        summaries.append({
+            "method": config.lms_method,
+            "mu": float(config.lms_mu),
+            "notch_freq_hz": float(config.notch_freq),
+            "sfreq_hz": float(config.sfreq),
+            "filter_length": 2,
+            "mean_early_error_rms": float(np.mean(early[i])),
+            "mean_late_error_rms": float(np.mean(late[i])),
+            "mean_error_reduction_ratio": float(np.mean(
+                early[i] / np.maximum(late[i], 1e-12))),
+            "mean_weight_norm_start": float(np.mean(start_norm[i])),
+            "mean_weight_norm_end": float(np.mean(end_norm[i])),
+        })
+    return summaries
+
+
+def apply_lms(X, config, channel_axis=1, chunk_size=256):
+    """Apply the exact padasip LMS update to (n_trials, n_channels, n_samples).
+
+    Each trial/channel starts with padasip's default random initial weights
+    ``w(0) ~ N(0, 0.5^2)`` drawn from the global NumPy RNG in the same order as
+    ``LineNoiseCanceller.reset``, then follows ``y = x^T w; e = d - y;
+    w <- w + mu * e * x`` with the same sin/cos reference and per-channel
+    amplitude rescaling. Updates are vectorised across trials and channels at
+    each time step and processed in bounded chunks, avoiding a per-sample
+    Python loop without changing the numerical result.
 
     Returns (filtered_data, list_of_convergence_summaries).
     """
     Xc = np.moveaxis(X, channel_axis, 1) if channel_axis != 1 else X
-    out = np.zeros_like(Xc)
+    n_trials, n_ch, n_s = Xc.shape
+    out = np.zeros(Xc.shape, dtype=np.float64)
     summaries = []
-    canceller = LineNoiseCanceller(
-        n_channels=Xc.shape[1], mu=config.lms_mu, sfreq=config.sfreq,
-        notch_freq=config.notch_freq, method=config.lms_method,
-        filter_length=config.lms_filter_length)
-    for i in range(Xc.shape[0]):
-        canceller.reset()
-        out[i] = canceller.filter_signal(Xc[i])
-        summaries.append(canceller.convergence_summary())
+    omega = 2.0 * np.pi * float(config.notch_freq) * (
+        np.arange(n_s, dtype=np.float64) / float(config.sfreq))
+    sin_ref, cos_ref = np.sin(omega), np.cos(omega)
+    mu = float(config.lms_mu)
+
+    for start in range(0, n_trials, chunk_size):
+        stop = min(start + chunk_size, n_trials)
+        d = np.nan_to_num(np.asarray(Xc[start:stop], dtype=np.float64),
+                          nan=0.0, posinf=0.0, neginf=0.0)
+        scale = np.max(np.abs(d), axis=2, keepdims=True)
+        nonzero = scale > 1e-10
+        d = np.where(nonzero, d / np.where(nonzero, scale, 1.0), d)
+        w_init = np.random.normal(0.0, 0.5, size=(stop - start, n_ch, 2))
+        w = w_init.copy()
+        errors = np.empty((stop - start, n_ch, n_s), dtype=np.float64)
+        w_trace_last = None
+        for k in range(n_s):
+            s, c = sin_ref[k], cos_ref[k]
+            w_trace_last = w.copy()
+            e = d[:, :, k] - (w[:, :, 0] * s + w[:, :, 1] * c)
+            errors[:, :, k] = e
+            w[:, :, 0] += mu * e * s
+            w[:, :, 1] += mu * e * c
+        out[start:stop] = np.nan_to_num(
+            errors * scale, nan=0.0, posinf=0.0, neginf=0.0)
+        summaries.extend(_chunk_convergence_summaries(
+            errors, w_init, w_trace_last, config))
+
     return (np.moveaxis(out, 1, channel_axis) if channel_axis != 1 else out), summaries
 
 
