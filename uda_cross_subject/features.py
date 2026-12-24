@@ -57,6 +57,30 @@ class LogPowerFeatures:
         return np.hstack(parts)
 
 
+class RiemannTangentFeatures:
+    """Covariance + tangent-space features (strong classical MI baseline).
+
+    Fitted on source training trials only; projection is then applied to all
+    splits. This keeps target-test leakage out of fitting.
+    """
+
+    def __init__(self):
+        from pyriemann.estimation import Covariances
+        from pyriemann.tangentspace import TangentSpace
+
+        self.cov = Covariances(estimator="oas")
+        self.ts = TangentSpace(metric="riemann")
+
+    def fit(self, X, y=None):
+        covs = self.cov.transform(np.asarray(X, dtype=np.float64))
+        self.ts.fit(covs)
+        return self
+
+    def transform(self, X):
+        covs = self.cov.transform(np.asarray(X, dtype=np.float64))
+        return np.asarray(self.ts.transform(covs), dtype=np.float64)
+
+
 class FeatureBuilder:
     """Fit feature extraction and scaling without touching target test data."""
 
@@ -68,7 +92,16 @@ class FeatureBuilder:
         self.kind = cfg.feature_kind
 
     def _build_transformer(self, X_source, y_source):
-        if self.cfg.feature_kind == "fbcsp":
+        if self.cfg.feature_kind == "riemann_tangent":
+            try:
+                transformer = RiemannTangentFeatures()
+                transformer.fit(X_source, y_source)
+                return transformer, "riemann_tangent"
+            except Exception as exc:
+                if self.cfg.verbose:
+                    print(f"[UDA] Riemann features unavailable ({exc}); falling back to FBCSP.")
+
+        if self.cfg.feature_kind in ("fbcsp", "riemann_tangent"):
             try:
                 n_components = max(1, min(
                     self.cfg.csp_components, X_source.shape[1] - 1,

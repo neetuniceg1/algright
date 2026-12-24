@@ -31,3 +31,8 @@ view_data.py
 
 # Real-time controller phase-1 generated run outputs
 realtime_lr_rest_controller/runs/
+
+# Signal fidelity study generated outputs
+signal_fidelity_study/runs/
+signal_fidelity_study/tables/
+signal_fidelity_study/figures/

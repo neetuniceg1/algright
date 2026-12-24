@@ -6,6 +6,7 @@ Existing project files are untouched.
 
 import json
 import random
+from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from sklearn.metrics import confusion_matrix
 from . import reporting
 from .config import UDAConfig
 from .data import make_loso_folds, select_target_proportion
-from .features import FeatureBuilder
+from .features import FeatureBuilder, FeatureSet
 from .metrics import (
     classification_metrics,
     domain_discriminator_accuracy,
@@ -66,26 +67,90 @@ def _alignment_values(model, features, cfg: UDAConfig, method: str):
     return values, domain_acc
 
 
+def _tune_lambda(features, cfg: UDAConfig, method: str, n_classes: int,
+                 input_dim: int, n_chans, n_times) -> float:
+    """Select the adaptation coefficient using source validation only.
+
+    Held-out target test labels are never used here.
+    """
+    if method == "source_only":
+        cfg.tuned_lambdas[method] = 0.0
+        return 0.0
+    field = {
+        "coral": "lambda_coral",
+        "mmd": "lambda_mmd",
+        "dann": "lambda_dann",
+    }[method]
+    candidates = getattr(cfg, {
+        "coral": "tune_lambda_coral",
+        "mmd": "tune_lambda_mmd",
+        "dann": "tune_lambda_dann",
+    }[method])
+    if not candidates:
+        chosen = cfg.lambda_for(method)
+        cfg.tuned_lambdas[method] = float(chosen)
+        return chosen
+
+    best_lambda, best_loss = cfg.lambda_for(method), float("inf")
+    original_epochs = int(cfg.epochs)
+    search_cfg = deepcopy(cfg)
+    try:
+        for candidate in candidates:
+            setattr(search_cfg, field, float(candidate))
+            search_cfg.epochs = int(getattr(cfg, "tune_epochs", 20))
+            set_seed(cfg.seed)
+            model = build_model(
+                input_dim, n_classes, search_cfg, method,
+                n_chans=n_chans, n_times=n_times,
+            ).to(resolve_device(search_cfg.device))
+            history = UDATrainer(model, search_cfg, method).fit(features)
+            val_loss = history.get("best_val_loss", float("inf"))
+            if val_loss < best_loss:
+                best_loss, best_lambda = val_loss, float(candidate)
+    finally:
+        cfg.epochs = original_epochs
+    cfg.tuned_lambdas[method] = float(best_lambda)
+    if cfg.verbose:
+        print(f"    [tune] {method}: {field}={best_lambda:g} "
+              f"(source val loss {best_loss:.4f})")
+    return best_lambda
+
+
 def evaluate_fold(fold, features, cfg: UDAConfig, dataset_name: str,
                   proportion: float):
     """Train/evaluate every method on one fold. Returns two row lists."""
     result_rows, alignment_rows = [], []
     n_classes = int(len(np.unique(features.source_train_labels)))
-    input_dim = features.source_train.shape[1]
+    is_raw = features.source_train.ndim == 3
+    input_dim = int(np.prod(features.source_train.shape[1:])) if is_raw else features.source_train.shape[1]
+    n_chans = features.source_train.shape[1] if is_raw else None
+    n_times = features.source_train.shape[2] if is_raw else None
 
     for method in cfg.methods:
         # Identical initial weights across methods => fair comparison.
+        chosen_lambda = cfg.lambda_for(method)
+        if getattr(cfg, "tune_hyperparams", False):
+            chosen_lambda = _tune_lambda(
+                features, cfg, method, n_classes, input_dim, n_chans, n_times
+            )
+        # Final training uses the selected lambda without mutating baseline config.
+        train_cfg = deepcopy(cfg)
+        if method in ("coral", "mmd", "dann"):
+            lambda_field = {
+                "coral": "lambda_coral", "mmd": "lambda_mmd", "dann": "lambda_dann",
+            }[method]
+            setattr(train_cfg, lambda_field, float(chosen_lambda))
         set_seed(cfg.seed)
-        model = build_model(input_dim, n_classes, cfg, method).to(
-            resolve_device(cfg.device)
-        )
+        model = build_model(
+            input_dim, n_classes, train_cfg, method, n_chans=n_chans, n_times=n_times
+        ).to(resolve_device(train_cfg.device))
 
-        before, domain_before = _alignment_values(model, features, cfg, method)
-        trainer = UDATrainer(model, cfg, method)
+        before, domain_before = _alignment_values(model, features, train_cfg, method)
+        trainer = UDATrainer(model, train_cfg, method)
         history = trainer.fit(features)
-        after, domain_after = _alignment_values(model, features, cfg, method)
+        after, domain_after = _alignment_values(model, features, train_cfg, method)
 
-        proba, pred = predict(model, features.target_test, cfg)
+        proba, pred = predict(model, features.target_test, train_cfg)
         cls = classification_metrics(
             fold.target_test_labels, pred, n_classes=n_classes
         )
@@ -99,6 +164,7 @@ def evaluate_fold(fold, features, cfg: UDAConfig, dataset_name: str,
             "n_target_adapt": fold.n_target_adapt,
             "n_target_test": len(fold.target_test_labels),
             "feature_kind": features.kind,
+            "selected_lambda": chosen_lambda,
             **cls,
             "final_train_loss": history["train_loss"][-1],
             "best_val_loss": history["best_val_loss"],
@@ -219,6 +285,34 @@ def print_summary(summary: pd.DataFrame) -> None:
     print("=" * 88 + "\n")
 
 
+def _raw_features(fold, cfg: UDAConfig) -> FeatureSet:
+    """Build a FeatureSet from raw windows for EEGNet backbone.
+
+    Standardization is fit on source-train + target-adapt only (no test leakage).
+    """
+    def to3(x):
+        x = np.asarray(x, dtype=np.float32)
+        return x
+
+    src = to3(fold.source_train)
+    sv = to3(fold.source_val)
+    ta = to3(fold.target_adapt)
+    te = to3(fold.target_test)
+    ref = np.concatenate([src, ta], axis=0)
+    mean = ref.mean(axis=(0, 2), keepdims=True)
+    std = ref.std(axis=(0, 2), keepdims=True) + 1e-6
+    scale = lambda a: ((a - mean) / std).astype(np.float32)
+    return FeatureSet(
+        source_train=scale(src),
+        source_train_labels=np.asarray(fold.source_train_labels, dtype=np.int64),
+        source_val=scale(sv) if len(sv) else sv,
+        source_val_labels=np.asarray(fold.source_val_labels, dtype=np.int64),
+        target_adapt=scale(ta) if len(ta) else ta,
+        target_test=scale(te) if len(te) else te,
+        kind="raw_eegnet",
+    )
+
+
 def run_experiment(X, y, meta, cfg: UDAConfig, write_combined: bool = True):
     """Run the complete LOSO experiment and persist all result tables.
 
@@ -241,7 +335,10 @@ def run_experiment(X, y, meta, cfg: UDAConfig, write_combined: bool = True):
             fold_p = select_target_proportion(fold, proportion, cfg)
             print(f"  Target adaptation data: {proportion:.0%} "
                   f"({fold_p.n_target_adapt} unlabelled trials)")
-            features = FeatureBuilder(cfg, meta["sfreq"]).fit_transform(fold_p)
+            if getattr(cfg, "backbone", "mlp") != "mlp":
+                features = _raw_features(fold_p, cfg)
+            else:
+                features = FeatureBuilder(cfg, meta["sfreq"]).fit_transform(fold_p)
             rows, align = evaluate_fold(
                 fold_p, features, cfg, dataset_name, proportion
             )

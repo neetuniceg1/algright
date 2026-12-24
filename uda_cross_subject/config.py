@@ -48,7 +48,7 @@ class UDAConfig:
     # ------------------------------------------------------------------
     # Feature preparation (paper section 4.3 / related work 2.1)
     # ------------------------------------------------------------------
-    feature_kind: str = "fbcsp"      # "fbcsp" | "logpower" (robust fallback)
+    feature_kind: str = "fbcsp"      # "fbcsp" | "logpower" | "riemann_tangent"
     fbcsp_bands: list = field(default_factory=lambda: [(8.0, 12.0), (13.0, 30.0)])
     csp_components: int = 4
     logpower_bands: list = field(default_factory=lambda: [(8.0, 12.0), (13.0, 30.0)])
@@ -56,6 +56,7 @@ class UDAConfig:
     # ------------------------------------------------------------------
     # Network architecture (paper section 4.6: F, C and D)
     # ------------------------------------------------------------------
+    backbone: str = "mlp"            # "mlp" (feature-vector) | "shallow_fbcsp"/"deep4" (raw EEG)
     hidden_dims: tuple = (64,)
     feature_dim: int = 32            # d in the CORAL loss
     dropout: float = 0.1
@@ -78,6 +79,17 @@ class UDAConfig:
     early_stop_patience: int = 10
 
     # ------------------------------------------------------------------
+    # Lever 3: leakage-safe hyperparameter tuning
+    # ------------------------------------------------------------------
+    tune_hyperparams: bool = False   # opt-in; default keeps baseline reproducible
+    tune_epochs: int = 20            # short search runs, not final training
+    tune_lambda_coral: tuple = (100.0, 1000.0, 5000.0)
+    tune_lambda_mmd: tuple = (0.1, 1.0, 5.0)
+    tune_lambda_dann: tuple = (0.1, 1.0, 5.0)
+    tune_feature_kinds: tuple = ()   # optional; empty = do not search features
+    tuned_lambdas: dict = field(default_factory=dict)  # recording only
+
+    # ------------------------------------------------------------------
     # Experiment control
     # ------------------------------------------------------------------
     methods: tuple = METHODS
@@ -92,6 +104,11 @@ class UDAConfig:
         self.hidden_dims = tuple(self.hidden_dims)
         self.mmd_sigmas = tuple(float(s) for s in self.mmd_sigmas)
         self.band = tuple(float(b) for b in self.band)
+        self.tune_lambda_coral = tuple(float(x) for x in self.tune_lambda_coral)
+        self.tune_lambda_mmd = tuple(float(x) for x in self.tune_lambda_mmd)
+        self.tune_lambda_dann = tuple(float(x) for x in self.tune_lambda_dann)
+        self.tune_feature_kinds = tuple(self.tune_feature_kinds)
+        self.tuned_lambdas = {str(k): float(v) for k, v in self.tuned_lambdas.items()}
         for name in ("methods", "target_proportions"):
             if not getattr(self, name):
                 raise ValueError(f"{name} must not be empty")

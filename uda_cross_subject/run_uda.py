@@ -84,6 +84,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p.add_argument("--band", type=float, nargs=2, default=[8.0, 30.0])
     p.add_argument("--csp-components", type=int, default=4)
+    p.add_argument("--feature-kind", choices=["fbcsp", "logpower", "riemann_tangent"],
+                   default="fbcsp")
+    p.add_argument("--backbone", choices=["mlp", "shallow_fbcsp", "deep4"], default="mlp")
     p.add_argument("--target-test-ratio", type=float, default=0.2)
     p.add_argument("--source-val-ratio", type=float, default=0.2)
     p.add_argument("--target-split", choices=["stratified", "chronological"],
@@ -97,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--synthetic-samples", type=int, default=250)
     p.add_argument("--synthetic-sfreq", type=float, default=250.0)
 
+    p.add_argument("--tune-hyperparams", action="store_true",
+                   help="Tune UDA lambdas on source validation only.")
+    p.add_argument("--tune-epochs", type=int, default=20)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--device", default="auto")
     p.add_argument("--output-dir", default="results_uda")
@@ -124,6 +130,10 @@ def config_from_args(args, dataset_name=None) -> UDAConfig:
         mmd_sigmas=tuple(args.mmd_sigmas),
         band=tuple(args.band),
         csp_components=args.csp_components,
+        feature_kind=args.feature_kind,
+        backbone=args.backbone,
+        tune_hyperparams=args.tune_hyperparams,
+        tune_epochs=args.tune_epochs,
         target_test_ratio=args.target_test_ratio,
         source_val_ratio=args.source_val_ratio,
         target_split_mode=args.target_split,
