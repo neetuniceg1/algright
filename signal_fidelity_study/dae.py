@@ -289,10 +289,24 @@ def finetune_dae_classifier(model, X_input, X_target, y_labels, config,
     }
 
 
-def denoise_batch(model, X):
-    """Run a trained DAE on (n_trials, n_channels, n_samples) data."""
+def denoise_batch(model, X, batch_size=256):
+    """Run a trained DAE on (n_trials, n_channels, n_samples) data.
+
+    Inference is performed in bounded chunks. Because the model is in eval
+    mode, Conv1d and BatchNorm1d operate independently per trial, so the
+    chunked output is numerically identical to passing all trials at once
+    while avoiding multi-gigabyte activations on large datasets.
+    """
     device = torch.device("cpu")
     norm, means, stds = normalize_trials(X)
+    out = np.empty_like(norm)
+    was_training = model.training
+    model.eval()
     with torch.no_grad():
-        out = model(torch.FloatTensor(norm).to(device)).cpu().numpy()
+        for start in range(0, len(norm), batch_size):
+            stop = min(start + batch_size, len(norm))
+            chunk = torch.FloatTensor(norm[start:stop]).to(device)
+            out[start:stop] = model(chunk).cpu().numpy()
+    if was_training:
+        model.train()
     return denormalize_trials(out, means, stds)
