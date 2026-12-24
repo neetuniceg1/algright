@@ -62,24 +62,39 @@ def eligible_subjects(dataset_name):
     return list(DATASETS[dataset_name]().subject_list)
 
 
-def _extract_subject(ds, subj_id, tmin, tmax, n_classes, prefilter):
+def _extract_subject(ds, subj_id, tmin, tmax, n_classes, prefilter,
+                     canonical_sfreq=None, channel_names=None):
+    """Extract fixed-length epochs, resampling deviating runs to canonical sfreq.
+
+    Some datasets contain runs at mixed sampling rates (e.g. 18 of the
+    PhysioNet EDF files are 128 Hz while the remaining 618 are 160 Hz).
+    Resampling those runs to the canonical rate keeps every epoch at the same
+    sample count and preserves the requested time window in seconds.
+    """
     raw_data = ds.get_data(subjects=[subj_id])
     epochs, labels, subjects = [], [], []
-    sfreq = None
-    ch_names = None
+    sfreq = canonical_sfreq
+    ch_names = channel_names
     label_names_used = None
+    n_samples_epoch = (int(round((tmax - tmin) * canonical_sfreq))
+                       if canonical_sfreq else None)
 
     for sess_key in list(raw_data[subj_id].keys()):
         for run_key in list(raw_data[subj_id][sess_key].keys()):
             raw = raw_data[subj_id][sess_key][run_key]
             try:
-                sfreq = float(raw.info["sfreq"])
+                run_sfreq = float(raw.info["sfreq"])
                 eeg_idx = mne.pick_types(raw.info, meg=False, eeg=True, stim=False)
                 if len(eeg_idx) == 0:
                     continue
                 raw.pick(eeg_idx)
+                if sfreq is None:
+                    sfreq = run_sfreq
+                    n_samples_epoch = int(round((tmax - tmin) * sfreq))
                 if ch_names is None:
                     ch_names = list(raw.ch_names)
+                if abs(run_sfreq - sfreq) > 1e-6:
+                    raw.resample(sfreq, npad="auto", verbose="ERROR")
                 if prefilter:
                     raw.filter(l_freq=0.5, h_freq=50.0, fir_design="firwin")
 
@@ -107,12 +122,12 @@ def _extract_subject(ds, subj_id, tmin, tmax, n_classes, prefilter):
                 for ev_row in event_times:
                     if ev_row[2] not in label_ints:
                         continue
-                    start = int(ev_row[0] + tmin * sfreq)
-                    end = int(ev_row[0] + tmax * sfreq)
+                    start = int(round(ev_row[0] + tmin * sfreq))
+                    end = start + n_samples_epoch
                     if start < 0 or end > n_samples:
                         continue
                     segment = data[:, start:end]
-                    if segment.shape[1] > 0:
+                    if segment.shape[1] == n_samples_epoch:
                         epochs.append(segment)
                         labels.append(label_ints[ev_row[2]])
                         subjects.append(subj_id)
@@ -162,7 +177,16 @@ def fetch_subjects(dataset_name, subjects=None, tmin=0.0, tmax=4.0,
     for i, subj_id in enumerate(subjects, start=1):
         try:
             ep, lb, sb, sf, ch, ln = _extract_subject(
-                ds, subj_id, tmin, tmax, n_classes, prefilter)
+                ds, subj_id, tmin, tmax, n_classes, prefilter,
+                canonical_sfreq=sfreq, channel_names=ch_names)
+            if ep and any(e.shape != ep[0].shape for e in ep):
+                exclusions.append({
+                    "dataset": dataset_name, "subject": subj_id,
+                    "reason": f"inhomogeneous_epoch_shapes: {sorted({e.shape for e in ep})}"})
+                print(f"    [{i}/{len(subjects)}] subject {subj_id}: EXCLUDED "
+                      "(inhomogeneous epoch shapes)", flush=True)
+                gc.collect()
+                continue
             if len(ep) == 0:
                 exclusions.append({"dataset": dataset_name, "subject": subj_id,
                                    "reason": "no_valid_trials"})
