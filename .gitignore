@@ -36,3 +36,8 @@ realtime_lr_rest_controller/runs/
 signal_fidelity_study/runs/
 signal_fidelity_study/tables/
 signal_fidelity_study/figures/
+
+# Robust EEG noise-shift study generated outputs
+robust_eeg_noise_shift_study/runs/
+robust_eeg_noise_shift_study/tables/
+robust_eeg_noise_shift_study/figures/

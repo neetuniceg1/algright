@@ -11,7 +11,12 @@ from scipy.signal import welch
 
 def _safe_corr(a, b):
     a, b = np.asarray(a, float).ravel(), np.asarray(b, float).ravel()
-    if a.std() < 1e-12 or b.std() < 1e-12:
+    a_std, b_std = a.std(), b.std()
+    if a_std < 1e-12 or b_std < 1e-12:
+        # Constant vectors: identical constants are perfectly correlated;
+        # otherwise correlation is undefined / no linear covariation.
+        if a_std < 1e-12 and b_std < 1e-12 and np.allclose(a, b, atol=1e-12, rtol=0):
+            return 1.0
         return 0.0
     return float(np.corrcoef(a, b)[0, 1])
 

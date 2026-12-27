@@ -137,7 +137,7 @@ def run_one_dataset(dataset_name, config, out_root, subjects=None):
         # Per-subject test metrics and per-subject fidelity
         for subj in sorted(set(int(s) for s in test_subjects)):
             mask = test_subjects == subj
-            if mask.sum() < 2 or len(np.unique(y_test[mask])) < 2:
+            if mask.sum() < 1:
                 continue
             sub_fid = compute_fidelity(
                 ref_test[mask], te[mask], cfg.sfreq, bands=cfg.fidelity_bands,
@@ -145,6 +145,7 @@ def run_one_dataset(dataset_name, config, out_root, subjects=None):
             row, _ = subject_metrics(
                 y_test[mask], metrics["y_pred"][mask], dataset_name, subj, cond,
                 fidelity=sub_fid, cv_mean=metrics["cv_mean"])
+            row["single_class_test"] = int(len(np.unique(y_test[mask])) < 2)
             subject_rows.append(row)
 
     prediction_rows = []

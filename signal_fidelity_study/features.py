@@ -162,8 +162,28 @@ def _pipeline(step, method, C=1.0, gamma="scale"):
 
 
 def classification_metrics(y_true, y_pred):
-    return {
+    y_true = np.asarray(y_true, dtype=int)
+    y_pred = np.asarray(y_pred, dtype=int)
+    out = {
         "accuracy": float(accuracy_score(y_true, y_pred)),
+        "n_test": int(len(y_true)),
+        "y_true": y_true,
+        "y_pred": y_pred,
+    }
+    # Single-class test splits can occur after artifact rejection; compute
+    # class-sensitive metrics only when defined.
+    if len(np.unique(y_true)) < 2:
+        out.update({
+            "balanced_accuracy": float("nan"),
+            "precision": float("nan"),
+            "recall": float("nan"),
+            "f1_macro": float("nan"),
+            "cohen_kappa": float("nan"),
+            "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
+            "single_class_test": True,
+        })
+        return out
+    out.update({
         "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
         "precision": float(precision_score(y_true, y_pred, average="macro",
                                            zero_division=0)),
@@ -173,10 +193,9 @@ def classification_metrics(y_true, y_pred):
                                    zero_division=0)),
         "cohen_kappa": float(cohen_kappa_score(y_true, y_pred)),
         "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
-        "n_test": int(len(y_true)),
-        "y_true": np.asarray(y_true, dtype=int),
-        "y_pred": np.asarray(y_pred, dtype=int),
-    }
+        "single_class_test": False,
+    })
+    return out
 
 
 class _FeatureCache:

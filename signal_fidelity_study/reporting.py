@@ -47,6 +47,8 @@ def subject_metrics(y_true, y_pred, dataset, subject, condition,
         "precision": m["precision"], "recall": m["recall"],
         "f1_macro": m["f1_macro"], "cohen_kappa": m["cohen_kappa"],
         "n_test": m["n_test"], "cv_mean": cv_mean,
+        "cv_scope": "dataset_pooled_train_cv",
+        "single_class_test": bool(m.get("single_class_test", False)),
     }
     if fidelity:
         row.update(fidelity)
