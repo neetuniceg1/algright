@@ -1572,6 +1572,14 @@ def api_commands_start():
     target = payload.get("target") or (preset["target"] if preset else None)
     if target not in ALLOWED_TARGETS:
         return jsonify({"error": f"Command target is not allowlisted: {target!r}"}), 400
+    # Some study entrypoints are user-owned and may not exist in a fresh clone.
+    if target.startswith("module:"):
+        mod_path = Path(REPO_ROOT).joinpath(*target.split(":", 1)[1].split("."))
+        exists = mod_path.with_suffix(".py").is_file() or (mod_path / "__init__.py").is_file()
+    else:
+        exists = (Path(REPO_ROOT) / target.split(":", 1)[1]).is_file()
+    if not exists:
+        return jsonify({"error": f"Target is not available in this checkout: {target}"}), 400
 
     raw_args = payload.get("args")
     if raw_args is None:
