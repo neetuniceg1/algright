@@ -261,7 +261,8 @@ python dashboard/backend.py
 
 Then open your browser and go to: **http://localhost:5000**
 
-The dashboard has **two tabs**:
+The dashboard is **offline-capable** (all JS, Chart.js and Inter fonts are vendored under
+`dashboard/static/vendor/`) and has **four tabs**:
 
 **1. Live Pipeline** — the original denoising pipeline:
 - Real-time EEG signal visualization
@@ -270,17 +271,38 @@ The dashboard has **two tabs**:
 - Parameter controls (channels, noise level, filter type)
 - Live metrics (SNR, accuracy, latency)
 - Training loss chart, confusion matrix and ROC curve
+- Stop button and last saved run summary (`results/dashboard_last_run.json`)
 
-**2. UDA Results** — browser for the new cross-subject framework:
+**2. Study Results** — validated saved tables from the three independent papers:
+- Signal Fidelity (8 datasets), Robust Noise Shift (10 datasets) and UDA
+- Charts and tables read only from saved validated CSV/JSON; no synthesised numbers
+- Provenance, source run names, validation check counts, and per-file downloads
+- **Export / Import Results Bundle (.zip)**: generated outputs are git-ignored, so this
+  packages all exact validated CSV/JSON/MD/XLSX/PNG files with SHA-256 checksums for
+  transferring to another machine (`py dashboard/results_bundle.py export|import` also works)
+
+**3. UDA Runs** — browser and launcher for the cross-subject framework:
 - Lists every `results_uda/run_*` folder (dataset, methods, best accuracy)
 - Method comparison and target-data availability charts
 - Covariance-discrepancy / MMD alignment charts before vs after adaptation
-- Subject-level summary, paired Wilcoxon/Holm statistics and the six `fig*.png` figures
+- Subject-level summary, paired Wilcoxon/Holm statistics and the `fig*.png` figures
+- Strict `source_only` scaler defaults, protocol/duplicate control panel, Excel workbooks
 - Launch a new UDA run directly from the UI (synthetic or any dataset, including `all`)
 
 The UDA tab talks to the backend via `/api/uda/runs`, `/api/uda/run/<name>`,
-`/api/uda/figure/<run>/<file>` and `/api/uda/run` (POST). Outputs still go to
+`/api/uda/figure/<run>/<file>`, `/api/uda/excel/<file>` and `/api/uda/run` (POST). Outputs still go to
 `results_uda/`; the original `results/` folder is untouched.
+
+**4. Run Commands** — terminal-equivalent study launcher:
+- Allowlisted presets for Signal Fidelity, Robust Noise Shift, UDA (including the strict
+  baseline rerun and aggregation/paper analysis), and the original pipeline/streamer CLIs
+- Editable terminal arguments, exact command preview, live stdout/stderr stream, Stop button
+  (terminates the whole process tree on Windows)
+- No shell execution, path traversal or output-directory overrides are permitted; every run
+  uses `cwd=<repo root>` and keeps each study's outputs in its own folders
+- **Dataset Cache**: exact `MNE_DATA` file/subject counts for all 13 MOABB datasets, with
+  one-click pre-download (`/api/datasets/cache`, `/api/datasets/prepare`). Missing datasets
+  also download automatically when a study CLI runs, with progress in the live log.
 
 ---
 
@@ -451,7 +473,7 @@ All settings are in `config.py`. You can change:
 - **OS** - Windows / macOS / Linux
 - **RAM** - Minimum 4GB (8GB recommended)
 - **GPU** - Optional (CUDA NVIDIA GPU speeds up AI training 5-10x)
-- **Internet** - Required only for dataset download mode and dashboard
+- **Internet** - Dashboard UI works offline; needed only for `pip install` and MOABB dataset downloads
 
 ---
 

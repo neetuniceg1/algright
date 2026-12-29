@@ -8,6 +8,7 @@ venv/
 results/run_*/
 results/*.xlsx
 results/*.csv
+results/dashboard_last_run.json
 
 # UDA framework outputs (experimental results, not source code)
 results_uda/

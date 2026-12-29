@@ -49,6 +49,10 @@ class UDAConfig:
     # Feature preparation (paper section 4.3 / related work 2.1)
     # ------------------------------------------------------------------
     feature_kind: str = "fbcsp"      # "fbcsp" | "logpower" | "riemann_tangent"
+    # Strict baseline: scaler statistics use labelled source_train only.
+    # "source_plus_target_adapt" reproduces the earlier pipeline where
+    # unlabelled target adaptation trials also contributed to feature scaling.
+    scaler_fit: str = "source_only"  # "source_only" | "source_plus_target_adapt"
     fbcsp_bands: list = field(default_factory=lambda: [(8.0, 12.0), (13.0, 30.0)])
     csp_components: int = 4
     logpower_bands: list = field(default_factory=lambda: [(8.0, 12.0), (13.0, 30.0)])
@@ -118,6 +122,10 @@ class UDAConfig:
         unknown = set(self.methods) - set(METHODS)
         if unknown:
             raise ValueError(f"Unknown method(s): {sorted(unknown)}. Choose from {METHODS}")
+        if self.scaler_fit not in ("source_only", "source_plus_target_adapt"):
+            raise ValueError(
+                "scaler_fit must be 'source_only' or 'source_plus_target_adapt'"
+            )
         if not 0.0 < self.target_test_ratio < 1.0:
             raise ValueError("target_test_ratio must be in (0, 1)")
         if not 0.0 <= self.source_val_ratio < 1.0:

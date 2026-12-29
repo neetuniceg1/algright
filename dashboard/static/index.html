@@ -4,364 +4,122 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NeuroStream - Adaptive EEG Dashboard</title>
-    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="/static/vendor/react.production.min.js" crossorigin></script>
+    <script src="/static/vendor/react-dom.production.min.js" crossorigin></script>
+    <script src="/static/vendor/babel.min.js"></script>
+    <script src="/static/vendor/socket.io.min.js"></script>
+    <script src="/static/vendor/chart.umd.min.js"></script>
     <style>
+        @font-face { font-family: 'Inter'; src: url('/static/vendor/fonts/inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+        @font-face { font-family: 'Inter'; src: url('/static/vendor/fonts/inter-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+        @font-face { font-family: 'Inter'; src: url('/static/vendor/fonts/inter-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+        @font-face { font-family: 'Inter'; src: url('/static/vendor/fonts/inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
+        button, input, select, textarea, table, pre, code { font-family: inherit; }
         :root {
-            --bg-primary: #0a0e17;
-            --bg-secondary: #111827;
-            --bg-card: #1a2035;
-            --bg-card-hover: #1f2842;
-            --border: #2a3450;
-            --text-primary: #e8eaf0;
-            --text-secondary: #8892a8;
-            --text-muted: #5a6380;
-            --accent-blue: #3b82f6;
-            --accent-cyan: #06b6d4;
-            --accent-green: #10b981;
-            --accent-red: #ef4444;
-            --accent-amber: #f59e0b;
-            --accent-purple: #8b5cf6;
-            --glow-blue: 0 0 20px rgba(59,130,246,0.3);
-            --glow-cyan: 0 0 20px rgba(6,182,212,0.3);
-            --glow-green: 0 0 20px rgba(16,185,129,0.3);
+            --bg-primary: #f3f5f9;
+            --bg-surface: #ffffff;
+            --bg-subtle: #f8fafc;
+            --bg-hover: #f1f5f9;
+            --border: #e2e8f0;
+            --border-strong: #cbd5e1;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --accent-blue: #1d4ed8;
+            --accent-blue-soft: #eff6ff;
+            --accent-cyan: #0e7490;
+            --accent-cyan-soft: #ecfeff;
+            --accent-green: #047857;
+            --accent-green-soft: #ecfdf5;
+            --accent-red: #b91c1c;
+            --accent-red-soft: #fef2f2;
+            --accent-amber: #b45309;
+            --accent-amber-soft: #fffbeb;
+            --accent-purple: #6d28d9;
+            --accent-purple-soft: #f5f3ff;
+            --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
+            --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
         }
+        html, body { height: 100%; }
         body {
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: var(--font-sans);
             background: var(--bg-primary);
             color: var(--text-primary);
-            min-height: 100vh;
+            font-size: 13px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
             overflow-x: hidden;
         }
-        .mono { font-family: 'JetBrains Mono', monospace; }
+        .mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 
+        /* ---- Header ---- */
         .header {
-            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-card));
+            background: var(--bg-surface);
             border-bottom: 1px solid var(--border);
-            padding: 16px 32px;
+            padding: 14px 28px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             position: sticky;
             top: 0;
             z-index: 100;
-            backdrop-filter: blur(10px);
         }
-        .header-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
+        .header-brand { display: flex; align-items: center; gap: 12px; }
+        .header-brand svg {
+            width: 38px; height: 38px;
+            padding: 6px;
+            background: var(--accent-blue-soft);
+            border: 1px solid #dbeafe;
+            border-radius: 10px;
         }
-        .header-brand svg { width: 36px; height: 36px; }
         .header-brand h1 {
-            font-size: 22px;
+            font-size: 18px;
             font-weight: 700;
-            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
         }
         .header-brand span {
             font-size: 11px;
             color: var(--text-muted);
             display: block;
-            margin-top: -2px;
+            margin-top: -1px;
         }
         .status-badge {
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 6px 14px;
-            border-radius: 20px;
-            font-size: 12px;
+            padding: 5px 13px;
+            border-radius: 999px;
+            font-size: 11px;
             font-weight: 600;
+            letter-spacing: 0.02em;
+            border: 1px solid transparent;
         }
-        .status-idle { background: rgba(90,99,128,0.2); color: var(--text-muted); }
-        .status-running { background: rgba(59,130,246,0.15); color: var(--accent-blue); }
-        .status-complete { background: rgba(16,185,129,0.15); color: var(--accent-green); }
-        .status-error { background: rgba(239,68,68,0.15); color: var(--accent-red); }
-        .status-dot {
-            width: 8px; height: 8px; border-radius: 50%;
-            animation: pulse 2s infinite;
-        }
+        .status-idle { background: var(--bg-hover); color: var(--text-muted); border-color: var(--border); }
+        .status-running { background: var(--accent-blue-soft); color: var(--accent-blue); border-color: #bfdbfe; }
+        .status-complete { background: var(--accent-green-soft); color: var(--accent-green); border-color: #a7f3d0; }
+        .status-error { background: var(--accent-red-soft); color: var(--accent-red); border-color: #fecaca; }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; animation: pulse 2s infinite; }
         .status-running .status-dot { background: var(--accent-blue); }
         .status-complete .status-dot { background: var(--accent-green); }
-        .status-idle .status-dot { background: var(--text-muted); }
+        .status-idle .status-dot { background: #94a3b8; }
         .status-error .status-dot { background: var(--accent-red); }
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.4; }
-        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-        .dashboard {
-            display: grid;
-            grid-template-columns: 320px 1fr;
-            gap: 0;
-            min-height: calc(100vh - 70px);
-        }
-
-        .sidebar {
-            background: var(--bg-secondary);
-            border-right: 1px solid var(--border);
-            padding: 24px 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            overflow-y: auto;
-            max-height: calc(100vh - 70px);
-        }
-
-        .sidebar-section {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 16px;
-        }
-        .sidebar-section h3 {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            color: var(--text-muted);
-            margin-bottom: 12px;
-        }
-
-        .mode-buttons { display: flex; flex-direction: column; gap: 8px; }
-        .mode-btn {
-            padding: 12px 16px;
-            border: 2px solid var(--border);
-            border-radius: 10px;
-            background: transparent;
-            color: var(--text-primary);
-            cursor: pointer;
-            text-align: left;
-            transition: all 0.2s;
-            font-family: inherit;
-        }
-        .mode-btn:hover { border-color: var(--accent-blue); background: rgba(59,130,246,0.05); }
-        .mode-btn.active { border-color: var(--accent-blue); background: rgba(59,130,246,0.1); box-shadow: var(--glow-blue); }
-        .mode-btn .mode-title { font-size: 14px; font-weight: 600; display: block; }
-        .mode-btn .mode-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; display: block; }
-
-        .control-group { margin-bottom: 12px; }
-        .control-group label {
-            display: block;
-            font-size: 11px;
-            color: var(--text-secondary);
-            margin-bottom: 4px;
-            font-weight: 500;
-        }
-        .control-group input, .control-group select {
-            width: 100%;
-            padding: 8px 12px;
-            background: var(--bg-primary);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            color: var(--text-primary);
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 13px;
-            outline: none;
-            transition: border-color 0.2s;
-        }
-        .control-group input:focus, .control-group select:focus {
-            border-color: var(--accent-blue);
-        }
-        .control-group select { cursor: pointer; }
-        .control-group select option { background: var(--bg-secondary); }
-
-        .start-btn {
-            width: 100%;
-            padding: 14px;
-            border: none;
-            border-radius: 10px;
-            font-size: 15px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: all 0.3s;
-            font-family: inherit;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        .start-btn.ready {
-            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
-            color: white;
-            box-shadow: var(--glow-blue);
-        }
-        .start-btn.ready:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 0 30px rgba(59,130,246,0.5);
-        }
-        .start-btn.running {
-            background: var(--bg-card);
-            color: var(--text-muted);
-            cursor: not-allowed;
-        }
-
-        .progress-bar-container {
-            background: var(--bg-primary);
-            border-radius: 6px;
-            height: 8px;
-            overflow: hidden;
-            margin-top: 8px;
-        }
-        .progress-bar-fill {
-            height: 100%;
-            border-radius: 6px;
-            transition: width 0.5s ease;
-            background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
-        }
-        .progress-text {
-            font-size: 11px;
-            color: var(--text-secondary);
-            margin-top: 6px;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        .main-content {
-            padding: 24px;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            overflow-y: auto;
-            max-height: calc(100vh - 70px);
-        }
-
-        .metrics-row {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 16px;
-        }
-        .metric-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 18px;
-            transition: all 0.2s;
-        }
-        .metric-card:hover { border-color: var(--accent-blue); transform: translateY(-2px); }
-        .metric-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: var(--text-muted);
-            margin-bottom: 6px;
-        }
-        .metric-value {
-            font-size: 28px;
-            font-weight: 800;
-            font-family: 'JetBrains Mono', monospace;
-            line-height: 1;
-        }
-        .metric-value.blue { color: var(--accent-blue); }
-        .metric-value.cyan { color: var(--accent-cyan); }
-        .metric-value.green { color: var(--accent-green); }
-        .metric-value.amber { color: var(--accent-amber); }
-        .metric-value.purple { color: var(--accent-purple); }
-        .metric-unit {
-            font-size: 12px;
-            color: var(--text-muted);
-            margin-top: 4px;
-        }
-
-        .charts-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-        }
-        .chart-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 20px;
-        }
-        .chart-card.full { grid-column: 1 / -1; }
-        .chart-card h3 {
-            font-size: 14px;
-            font-weight: 600;
-            margin-bottom: 14px;
-            color: var(--text-primary);
-        }
-        .chart-card h3 span {
-            font-size: 11px;
-            color: var(--text-muted);
-            font-weight: 400;
-            margin-left: 8px;
-        }
-        .chart-canvas {
-            width: 100%;
-            height: 220px;
-        }
-        .chart-canvas.tall { height: 300px; }
-
-        .eeg-live-container {
-            position: relative;
-            overflow: hidden;
-            border-radius: 8px;
-        }
-        .eeg-live-canvas {
-            width: 100%;
-            height: 280px;
-            background: var(--bg-primary);
-            border-radius: 8px;
-        }
-
-        .prediction-box {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            padding: 16px;
-            background: var(--bg-primary);
-            border-radius: 10px;
-            border: 1px solid var(--border);
-        }
-        .pred-label { font-size: 12px; color: var(--text-muted); }
-        .pred-value { font-size: 24px; font-weight: 700; }
-        .pred-bar {
-            flex: 1;
-            height: 8px;
-            background: var(--bg-secondary);
-            border-radius: 4px;
-            overflow: hidden;
-        }
-        .pred-bar-fill {
-            height: 100%;
-            border-radius: 4px;
-            transition: width 0.3s;
-        }
-
-        .activity-log {
-            background: var(--bg-primary);
-            border-radius: 8px;
-            padding: 12px;
-            max-height: 200px;
-            overflow-y: auto;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 11px;
-        }
-        .log-entry {
-            padding: 3px 0;
-            color: var(--text-secondary);
-            border-bottom: 1px solid rgba(42,52,80,0.5);
-        }
-        .log-entry .log-time { color: var(--text-muted); margin-right: 8px; }
-        .log-entry .log-phase { color: var(--accent-cyan); }
-        .log-entry .log-error { color: var(--accent-red); }
-        .log-entry .log-success { color: var(--accent-green); }
-
-        /* ---- UDA results tab ---- */
+        /* ---- Top navigation ---- */
         .top-nav {
-            background: var(--bg-secondary);
+            background: var(--bg-surface);
             border-bottom: 1px solid var(--border);
-            padding: 0 32px;
+            padding: 0 28px;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 4px;
         }
         .top-nav .tab-btn {
-            padding: 13px 20px;
+            padding: 12px 18px;
             background: transparent;
             border: none;
             border-bottom: 2px solid transparent;
@@ -370,152 +128,570 @@
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: color 0.15s, border-color 0.15s;
         }
         .top-nav .tab-btn:hover { color: var(--text-primary); }
         .top-nav .tab-btn.active {
-            color: var(--accent-cyan);
-            border-bottom-color: var(--accent-cyan);
+            color: var(--accent-blue);
+            border-bottom-color: var(--accent-blue);
         }
         .top-nav .nav-hint {
             margin-left: auto;
             font-size: 11px;
             color: var(--text-muted);
-            font-family: 'JetBrains Mono', monospace;
+            font-family: var(--font-sans);
         }
 
-        .uda-view {
+        /* ---- Layout ---- */
+        .dashboard, .uda-view {
             display: grid;
-            grid-template-columns: 320px 1fr;
-            min-height: calc(100vh - 110px);
+            grid-template-columns: 310px 1fr;
+            min-height: calc(100vh - 100px);
         }
-        .uda-sidebar {
-            background: var(--bg-secondary);
+        .sidebar, .uda-sidebar {
+            background: var(--bg-surface);
             border-right: 1px solid var(--border);
-            padding: 20px;
+            padding: 20px 18px;
             display: flex;
             flex-direction: column;
-            gap: 16px;
+            gap: 14px;
             overflow-y: auto;
-            max-height: calc(100vh - 110px);
+            max-height: calc(100vh - 100px);
         }
-        .uda-main {
-            padding: 24px;
+        .main-content, .uda-main, .study-view {
+            padding: 22px 26px;
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 18px;
             overflow-y: auto;
-            max-height: calc(100vh - 110px);
+            max-height: calc(100vh - 100px);
         }
-        .uda-head h2 {
-            font-size: 20px;
-            font-weight: 700;
+        .study-view { max-height: calc(100vh - 100px); }
+
+        .sidebar-section {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
         }
-        .uda-head p {
-            font-size: 12px;
+        .sidebar-section h3 {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
             color: var(--text-muted);
-            margin-top: 4px;
+            font-weight: 700;
+            margin-bottom: 12px;
         }
-        .run-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
-        .run-item {
+
+        /* ---- Controls ---- */
+        .mode-buttons { display: flex; flex-direction: column; gap: 7px; }
+        .mode-btn {
             padding: 10px 12px;
             border: 1px solid var(--border);
             border-radius: 8px;
-            background: var(--bg-primary);
+            background: var(--bg-surface);
             color: var(--text-primary);
             cursor: pointer;
             text-align: left;
+            transition: border-color 0.15s, background 0.15s;
             font-family: inherit;
-            transition: all 0.2s;
         }
-        .run-item:hover { border-color: var(--accent-blue); }
-        .run-item.active { border-color: var(--accent-cyan); background: rgba(6,182,212,0.08); }
-        .run-item .run-name { font-size: 11px; font-family: 'JetBrains Mono', monospace; }
-        .run-item .run-meta { font-size: 10px; color: var(--text-muted); margin-top: 3px; }
+        .mode-btn:hover:not(:disabled) { border-color: #93c5fd; background: var(--accent-blue-soft); }
+        .mode-btn.active { border-color: var(--accent-blue); background: var(--accent-blue-soft); }
+        .mode-btn .mode-title { font-size: 12px; font-weight: 600; display: block; }
+        .mode-btn .mode-desc { font-size: 10px; color: var(--text-muted); margin-top: 2px; display: block; }
 
-        .ghost-btn {
-            padding: 8px 12px;
-            border: 1px solid var(--border);
+        .control-group { margin-bottom: 10px; }
+        .control-group label {
+            display: block;
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+        .control-group input, .control-group select {
+            width: 100%;
+            padding: 7px 10px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-radius: 7px;
+            color: var(--text-primary);
+            font-family: var(--font-sans);
+            font-size: 12px;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .control-group input:focus, .control-group select:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.1);
+        }
+        .control-group input:disabled, .control-group select:disabled { color: var(--text-muted); background: var(--bg-hover); }
+        .control-group select { cursor: pointer; }
+        .control-group select option { background: var(--bg-surface); color: var(--text-primary); }
+
+        .start-btn {
+            width: 100%;
+            padding: 11px 14px;
+            border: 1px solid transparent;
             border-radius: 8px;
-            background: var(--bg-primary);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s, box-shadow 0.15s;
+            font-family: inherit;
+            letter-spacing: 0.03em;
+        }
+        .start-btn.ready {
+            background: var(--accent-blue);
+            color: #ffffff;
+            box-shadow: var(--shadow-sm);
+        }
+        .start-btn.ready:hover { background: #1e40af; box-shadow: var(--shadow-md); }
+        .start-btn.running {
+            background: var(--bg-hover);
+            color: var(--text-muted);
+            border-color: var(--border);
+            cursor: not-allowed;
+        }
+        .ghost-btn {
+            padding: 7px 11px;
+            border: 1px solid var(--border-strong);
+            border-radius: 7px;
+            background: var(--bg-surface);
             color: var(--text-secondary);
             font-family: inherit;
             font-size: 11px;
+            font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: border-color 0.15s, color 0.15s, background 0.15s;
         }
-        .ghost-btn:hover { border-color: var(--accent-blue); color: var(--text-primary); }
+        .ghost-btn:hover:not(:disabled) { border-color: #93c5fd; color: var(--accent-blue); background: var(--accent-blue-soft); }
         .ghost-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .ghost-btn.danger:hover { border-color: var(--accent-red); color: var(--accent-red); }
+        .ghost-btn.danger:hover { border-color: #fca5a5; color: var(--accent-red); background: var(--accent-red-soft); }
 
-        .log-box {
-            background: var(--bg-primary);
-            border-radius: 8px;
-            padding: 10px;
-            max-height: 160px;
-            overflow-y: auto;
-            font-family: 'JetBrains Mono', monospace;
+        .progress-bar-container {
+            background: #e2e8f0;
+            border-radius: 999px;
+            height: 6px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 0.4s ease;
+            background: var(--accent-blue);
+        }
+        .progress-text {
             font-size: 10px;
             color: var(--text-secondary);
-            white-space: pre-wrap;
-            word-break: break-word;
+            margin-top: 7px;
+            font-family: var(--font-sans);
         }
-        .log-line { padding: 1px 0; border-bottom: 1px solid rgba(42,52,80,0.4); }
 
-        .data-table-wrap { max-height: 320px; overflow: auto; border-radius: 8px; }
+        /* ---- Cards and metrics ---- */
+        .metrics-row {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+        }
+        .metric-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 15px 16px;
+            box-shadow: var(--shadow-sm);
+        }
+        .metric-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--text-muted);
+            font-weight: 700;
+            margin-bottom: 7px;
+        }
+        .metric-value {
+            font-size: 25px;
+            font-weight: 700;
+            font-family: var(--font-sans);
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+            letter-spacing: -0.02em;
+        }
+        .metric-value.blue { color: var(--accent-blue); }
+        .metric-value.cyan { color: var(--accent-cyan); }
+        .metric-value.green { color: var(--accent-green); }
+        .metric-value.amber { color: var(--accent-amber); }
+        .metric-value.purple { color: var(--accent-purple); }
+        .metric-unit { font-size: 11px; color: var(--text-muted); margin-top: 5px; }
+
+        .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .chart-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 18px;
+            box-shadow: var(--shadow-sm);
+            min-width: 0;
+        }
+        .chart-card.full { grid-column: 1 / -1; }
+        .chart-card h3 {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+        }
+        .chart-card h3 span {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 400;
+            margin-left: 8px;
+        }
+        .chart-canvas { width: 100%; height: 230px; }
+        .chart-canvas.tall { height: 300px; }
+
+        .eeg-live-container { position: relative; overflow: hidden; border-radius: 8px; border: 1px solid var(--border); }
+        .eeg-live-canvas {
+            width: 100%;
+            height: 280px;
+            background: var(--bg-subtle);
+            border-radius: 8px;
+            display: block;
+        }
+
+        .prediction-box {
+            display: flex; align-items: center; gap: 16px;
+            padding: 14px 16px;
+            background: var(--bg-subtle);
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+        .pred-label { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+        .pred-value { font-size: 22px; font-weight: 700; font-family: var(--font-sans); }
+        .pred-bar { flex: 1; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+        .pred-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s; background: var(--accent-blue); }
+
+        /* ---- Logs ---- */
+        .activity-log, .log-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: var(--font-sans);
+            font-size: 10.5px;
+            color: var(--text-secondary);
+        }
+        .log-entry {
+            padding: 4px 0;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border);
+        }
+        .log-entry:last-child { border-bottom: none; }
+        .log-entry .log-time { color: var(--text-muted); margin-right: 8px; }
+        .log-entry .log-phase { color: var(--accent-cyan); }
+        .log-entry .log-error { color: var(--accent-red); font-weight: 600; }
+        .log-entry .log-success { color: var(--accent-green); font-weight: 600; }
+        .log-box { max-height: 160px; white-space: pre-wrap; word-break: break-word; }
+        .log-line { padding: 2px 0; border-bottom: 1px solid var(--border); }
+
+        /* ---- Tables ---- */
+        .data-table-wrap { max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
         .data-table {
             width: 100%;
             border-collapse: collapse;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 10px;
+            font-family: var(--font-sans);
+            font-variant-numeric: tabular-nums;
+            font-size: 10.5px;
         }
         .data-table th, .data-table td {
             padding: 7px 10px;
             text-align: left;
             border-bottom: 1px solid var(--border);
             white-space: nowrap;
+            color: var(--text-secondary);
         }
         .data-table th {
             position: sticky;
             top: 0;
-            background: var(--bg-secondary);
-            color: var(--accent-cyan);
-            font-weight: 600;
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+            font-weight: 700;
             z-index: 1;
         }
-        .data-table tr:hover td { background: rgba(59,130,246,0.06); }
-
-        .figure-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 14px;
-        }
-        .figure-card {
-            background: var(--bg-primary);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 10px;
-            transition: all 0.2s;
-        }
-        .figure-card:hover { border-color: var(--accent-blue); }
-        .figure-card img { width: 100%; height: auto; border-radius: 6px; display: block; }
-        .figure-card figcaption {
-            font-size: 10px;
-            color: var(--text-muted);
-            margin-top: 6px;
-            font-family: 'JetBrains Mono', monospace;
-        }
+        .data-table tbody tr:hover td { background: var(--accent-blue-soft); }
         .empty-state {
-            padding: 60px 20px;
+            padding: 44px 20px;
             text-align: center;
             color: var(--text-muted);
-            font-size: 13px;
+            font-size: 12px;
+            border: 1px dashed var(--border-strong);
+            border-radius: 8px;
+            background: var(--bg-subtle);
         }
 
-        ::-webkit-scrollbar { width: 6px; }
+        /* ---- UDA runs tab ---- */
+        .uda-head h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+        .uda-head p { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+        .run-list { display: flex; flex-direction: column; gap: 5px; max-height: 230px; overflow-y: auto; }
+        .run-item {
+            padding: 9px 11px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            cursor: pointer;
+            text-align: left;
+            font-family: inherit;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .run-item:hover { border-color: #93c5fd; }
+        .run-item.active { border-color: var(--accent-blue); background: var(--accent-blue-soft); }
+        .run-item .run-name { font-size: 10.5px; font-family: var(--font-sans); font-weight: 600; color: var(--text-primary); }
+        .run-item .run-meta { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+        .figure-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+        .figure-card {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            transition: border-color 0.15s;
+        }
+        .figure-card:hover { border-color: #93c5fd; }
+        .figure-card img { width: 100%; height: auto; border-radius: 5px; display: block; background: #ffffff; }
+        .figure-card figcaption {
+            font-size: 10px; color: var(--text-muted); margin-top: 6px; font-family: var(--font-sans);
+        }
+
+        /* ---- Study Results tab ---- */
+        .study-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+        .study-tab {
+            padding: 8px 15px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .study-tab:hover { border-color: #93c5fd; color: var(--text-primary); }
+        .study-tab.active {
+            border-color: var(--accent-blue);
+            background: var(--accent-blue-soft);
+            color: var(--accent-blue);
+        }
+        .provenance {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent-blue);
+            border-radius: 10px;
+            padding: 15px 18px;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .provenance h2 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+        .provenance .sub { font-size: 12px; color: var(--text-secondary); }
+        .provenance .meta {
+            font-family: var(--font-sans);
+            font-size: 10.5px;
+            color: var(--text-muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 18px;
+            padding-top: 4px;
+            border-top: 1px solid var(--border);
+        }
+        .provenance .validation {
+            color: var(--accent-green);
+            background: var(--accent-green-soft);
+            border: 1px solid #a7f3d0;
+            border-radius: 999px;
+            padding: 1px 9px;
+            font-weight: 700;
+        }
+        .study-notes {
+            margin: 4px 0 0 18px;
+            font-size: 11px;
+            color: var(--text-secondary);
+            line-height: 1.65;
+        }
+        .study-toolbar {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 16px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px;
+            box-shadow: var(--shadow-sm);
+        }
+        .study-toolbar .control-group { margin-bottom: 0; min-width: 180px; }
+        .file-list { display: flex; flex-wrap: wrap; gap: 6px; }
+        .file-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 10px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--text-secondary);
+            font-size: 10.5px;
+            text-decoration: none;
+            font-family: var(--font-sans);
+        }
+        .file-chip:hover { border-color: var(--accent-blue); color: var(--accent-blue); background: var(--accent-blue-soft); }
+        .note-pre {
+            white-space: pre-wrap;
+            font-family: var(--font-sans);
+            font-size: 11px;
+            line-height: 1.65;
+            color: var(--text-secondary);
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 14px 16px;
+            max-height: 420px;
+            overflow: auto;
+        }
+        .protocol-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+        .protocol-pill {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 8px 11px;
+            font-size: 10.5px;
+            font-family: var(--font-sans);
+        }
+        .protocol-pill .k { color: var(--text-muted); display: block; font-size: 10px; margin-bottom: 2px; }
+        .protocol-pill .v { color: var(--text-primary); font-weight: 600; word-break: break-all; }
+
+        /* ---- Run Commands tab ---- */
+        .cmd-groups { display: flex; flex-direction: column; gap: 14px; }
+        .cmd-group-title {
+            font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em;
+            color: var(--text-muted); font-weight: 700; margin-bottom: 8px;
+        }
+        .cmd-preset-list { display: flex; flex-direction: column; gap: 5px; }
+        .cmd-preset {
+            padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--bg-surface); color: var(--text-primary);
+            cursor: pointer; text-align: left; font-family: inherit;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .cmd-preset:hover:not(:disabled) { border-color: #93c5fd; background: var(--accent-blue-soft); }
+        .cmd-preset.active { border-color: var(--accent-blue); background: var(--accent-blue-soft); }
+        .cmd-preset:disabled { opacity: 0.55; cursor: not-allowed; }
+        .cmd-preset .p-title { font-size: 11.5px; font-weight: 600; display: block; }
+        .cmd-preset .p-group { font-size: 10px; color: var(--text-muted); margin-top: 2px; display: block; }
+        .cmd-head h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+        .cmd-head p { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+        .cmd-warning {
+            background: var(--accent-amber-soft); border: 1px solid #fde68a;
+            color: var(--accent-amber); border-radius: 8px; padding: 9px 12px;
+            font-size: 11px; font-weight: 600;
+        }
+        .cmd-notice {
+            background: var(--accent-blue-soft); border: 1px solid #bfdbfe;
+            color: var(--accent-blue); border-radius: 8px; padding: 9px 12px;
+            font-size: 11px; font-weight: 600;
+        }
+        .cmd-notice.error {
+            background: var(--accent-red-soft); border-color: #fecaca; color: var(--accent-red);
+        }
+        .cmd-preview {
+            background: #0f172a; color: #e2e8f0; border-radius: 8px;
+            padding: 11px 14px; font-family: var(--font-sans);
+            font-size: 11.5px; line-height: 1.6; white-space: pre-wrap;
+            word-break: break-word; border: 1px solid #1e293b;
+        }
+        .cmd-preview .prompt { color: #7dd3fc; font-weight: 600; }
+        .cmd-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .cmd-run-btn {
+            padding: 10px 20px; border: 1px solid transparent; border-radius: 8px;
+            background: var(--accent-blue); color: #ffffff; font-family: inherit;
+            font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-sm);
+        }
+        .cmd-run-btn:hover:not(:disabled) { background: #1e40af; box-shadow: var(--shadow-md); }
+        .cmd-run-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .cmd-stop-btn {
+            padding: 10px 20px; border: 1px solid #fca5a5; border-radius: 8px;
+            background: var(--accent-red-soft); color: var(--accent-red);
+            font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .cmd-stop-btn:hover { background: #fee2e2; }
+        .cmd-console {
+            background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+            padding: 12px 14px; height: 380px; overflow-y: auto;
+            font-family: var(--font-sans); font-size: 11.5px; line-height: 1.55;
+            color: #334155; font-variant-numeric: tabular-nums;
+        }
+        .cmd-console .line { padding: 1px 0; white-space: pre-wrap; word-break: break-word; }
+        .cmd-console .line:last-child { color: var(--text-primary); }
+        .bundle-bar {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            padding: 10px 14px; background: var(--bg-subtle);
+            border: 1px solid var(--border); border-radius: 8px;
+        }
+        .cache-grid {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+            margin-top: 10px;
+        }
+        .cache-row {
+            display: flex; align-items: center; gap: 8px;
+            padding: 7px 10px; background: var(--bg-subtle);
+            border: 1px solid var(--border); border-radius: 7px;
+            font-size: 11px;
+        }
+        .cache-row input[type="checkbox"] { accent-color: var(--accent-blue); cursor: pointer; }
+        .cache-row .c-name { font-weight: 600; color: var(--text-primary); min-width: 110px; }
+        .cache-row .c-meta { color: var(--text-muted); font-size: 10px; margin-left: auto; white-space: nowrap; }
+        .cache-badge {
+            padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
+            border: 1px solid transparent; white-space: nowrap;
+        }
+        .cache-ready { background: var(--accent-green-soft); color: var(--accent-green); border-color: #a7f3d0; }
+        .cache-partial { background: var(--accent-amber-soft); color: var(--accent-amber); border-color: #fde68a; }
+        .cache-missing { background: var(--accent-red-soft); color: var(--accent-red); border-color: #fecaca; }
+        @media (max-width: 1100px) { .cache-grid { grid-template-columns: 1fr; } }
+        .bundle-bar .bundle-label { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-right: 4px; }
+        .bundle-btn {
+            padding: 6px 11px; border: 1px solid var(--border-strong); border-radius: 7px;
+            background: var(--bg-surface); color: var(--text-secondary);
+            font-family: inherit; font-size: 11px; font-weight: 600;
+            text-decoration: none; cursor: pointer; display: inline-flex; align-items: center;
+        }
+        .bundle-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); background: var(--accent-blue-soft); }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        @media (max-width: 1100px) {
+            .metrics-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .charts-grid { grid-template-columns: 1fr; }
+            .figure-grid { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 780px) {
+            .dashboard, .uda-view, .cmd-view { grid-template-columns: 1fr; }
+            .sidebar, .uda-sidebar, .cmd-sidebar, .main-content, .uda-main, .study-view, .cmd-main { max-height: none; }
+            .cmd-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+            .sidebar, .uda-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+            .metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .top-nav .nav-hint { display: none; }
+        }
     </style>
 </head>
 <body>
@@ -554,6 +730,9 @@
             const [dataset, setDataset] = useState("physionet");
             const [datasetOptions, setDatasetOptions] = useState([]);
             const [subjects, setSubjects] = useState("1 2 3");
+            const [epochs, setEpochs] = useState(30);
+            const [batchSize, setBatchSize] = useState(64);
+            const [lastRun, setLastRun] = useState(null);
             const [logs, setLogs] = useState([]);
             const [metrics, setMetrics] = useState({});
 
@@ -590,6 +769,18 @@
                     .then(r => r.json())
                     .then(d => setDatasetOptions(d.datasets || []))
                     .catch(() => setDatasetOptions([]));
+                fetch("/api/status")
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d.last_run) setLastRun(d.last_run);
+                        if (d.metrics && Object.keys(d.metrics).length) setMetrics(d.metrics);
+                        if (d.chart_data?.latency) setLatency(d.chart_data.latency);
+                        if (d.chart_data?.band_power) setBandPower(d.chart_data.band_power);
+                        if (d.chart_data?.loss_curve?.length) setLossData(d.chart_data.loss_curve);
+                        if (d.chart_data?.confusion_matrix?.length) setConfusionMatrix(d.chart_data.confusion_matrix);
+                        if (d.chart_data?.roc_curve) setRocData(d.chart_data.roc_curve);
+                    })
+                    .catch(() => {});
             }, []);
 
             useEffect(() => {
@@ -602,10 +793,15 @@
                     setProgress(data.progress || 0);
                     addLog(data.phase, "phase");
                 });
-                socket.on("pipeline_complete", () => {
+                socket.on("pipeline_complete", (data) => {
                     setRunning(false);
-                    setProgress(100);
-                    addLog("Pipeline complete!", "success");
+                    setProgress(prev => data?.stopped ? prev : 100);
+                    addLog(data?.stopped ? "Pipeline stopped by user" : "Pipeline complete!",
+                           data?.stopped ? "phase" : "success");
+                    fetch("/api/status")
+                        .then(r => r.json())
+                        .then(d => { if (d.last_run) setLastRun(d.last_run); })
+                        .catch(() => {});
                 });
                 socket.on("pipeline_error", (data) => {
                     setRunning(false);
@@ -686,7 +882,15 @@
                 setLatency(null);
                 setStreamPrediction(null);
                 setAdaptEvents([]);
-                socket.emit("start_pipeline", { mode, channels, sfreq, snr, filter: filterType, dataset, subjects });
+                socket.emit("start_pipeline", {
+                    mode, channels, sfreq, snr, filter: filterType,
+                    dataset, subjects, epochs: Number(epochs), batch_size: Number(batchSize)
+                });
+            };
+
+            const stopPipeline = () => {
+                socket.emit("stop_pipeline");
+                addLog("Stop requested...", "phase");
             };
 
             return (
@@ -710,11 +914,19 @@
                                 onClick={() => setActiveTab('pipeline')}>
                             Live Pipeline
                         </button>
+                        <button className={`tab-btn ${activeTab === 'studies' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('studies')}>
+                            Study Results
+                        </button>
                         <button className={`tab-btn ${activeTab === 'uda' ? 'active' : ''}`}
                                 onClick={() => setActiveTab('uda')}>
-                            UDA Results
+                            UDA Runs
                         </button>
-                        <span className="nav-hint">results_uda/ &nbsp;•&nbsp; source_only / CORAL / MMD / DANN</span>
+                        <button className={`tab-btn ${activeTab === 'commands' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('commands')}>
+                            Run Commands
+                        </button>
+                        <span className="nav-hint">offline assets &nbsp;•&nbsp; saved validated CSV/JSON only</span>
                     </div>
 
                     {activeTab === "pipeline" ? (
@@ -758,6 +970,16 @@
                                         <option value="rls">RLS</option>
                                     </select>
                                 </div>
+                                <div className="control-group">
+                                    <label>DAE Epochs</label>
+                                    <input type="number" value={epochs} min="1" max="200"
+                                           onChange={e => setEpochs(+e.target.value)} disabled={running}/>
+                                </div>
+                                <div className="control-group">
+                                    <label>Batch Size</label>
+                                    <input type="number" value={batchSize} min="1" max="512"
+                                           onChange={e => setBatchSize(+e.target.value)} disabled={running}/>
+                                </div>
                                 {mode === "dataset" && (
                                     <>
                                         <div className="control-group">
@@ -780,6 +1002,25 @@
                                     onClick={startPipeline} disabled={running}>
                                 {running ? 'Processing...' : 'Run Pipeline'}
                             </button>
+                            {running && (
+                                <button className="ghost-btn danger" style={{width:'100%'}} onClick={stopPipeline}>
+                                    Stop Pipeline
+                                </button>
+                            )}
+
+                            {lastRun && (
+                                <div className="sidebar-section">
+                                    <h3>Last Saved Run</h3>
+                                    <div className="protocol-grid">
+                                        <div className="protocol-pill"><span className="k">mode</span><span className="v">{lastRun.mode}</span></div>
+                                        <div className="protocol-pill"><span className="k">phase</span><span className="v">{lastRun.phase}</span></div>
+                                        <div className="protocol-pill"><span className="k">CV accuracy</span><span className="v">
+                                            {lastRun.metrics?.accuracy != null ? (lastRun.metrics.accuracy * 100).toFixed(1) + '%' : '--'}
+                                        </span></div>
+                                        <div className="protocol-pill"><span className="k">saved at</span><span className="v">{lastRun.saved_at}</span></div>
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="sidebar-section">
                                 <h3>Progress</h3>
@@ -872,8 +1113,254 @@
                             )}
                         </main>
                     </div>
-                    ) : (
+                    ) : activeTab === "studies" ? (
+                        <StudyResultsView />
+                    ) : activeTab === "uda" ? (
                         <UDAView />
+                    ) : (
+                        <CommandLauncherView />
+                    )}
+                </div>
+            );
+        }
+
+        // -------------------- Study Results tab (saved validated files only) --------------------
+        const STUDY_TABS = [
+            { key: "fidelity", label: "Signal Fidelity (8 datasets)" },
+            { key: "robust", label: "Robust Noise Shift (10 datasets)" },
+            { key: "uda", label: "UDA (10 datasets)" },
+        ];
+        const STUDY_SUMMARY_KEY = { fidelity: "summary", robust: "summary", uda: "latest_per_method" };
+
+        function StudyBarChart({ labels, datasets, yTitle, maxY }) {
+            const canvasRef = useRef(null);
+            const chartRef = useRef(null);
+            useEffect(() => {
+                if (!canvasRef.current || !labels.length) return;
+                if (chartRef.current) chartRef.current.destroy();
+                chartRef.current = new Chart(canvasRef.current, {
+                    type: "bar",
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
+                        scales: {
+                            x: { ticks: { color: "#64748b", maxRotation: 45, minRotation: 0 }, grid: { display: false } },
+                            y: { beginAtZero: true, ...(maxY != null ? { max: maxY } : {}),
+                                 title: { display: true, text: yTitle || "", color: "#64748b" },
+                                 ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
+                        },
+                    },
+                });
+                return () => { if (chartRef.current) chartRef.current.destroy(); };
+            }, [labels, datasets, yTitle, maxY]);
+            return <div className="chart-canvas"><canvas ref={canvasRef}></canvas></div>;
+        }
+
+        function StudyResultsView() {
+            const [studyKey, setStudyKey] = useState("fidelity");
+            const [bundleNotice, setBundleNotice] = useState(null);
+            const [study, setStudy] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+            const [datasetFilter, setDatasetFilter] = useState("all");
+            const [groupFilter, setGroupFilter] = useState("all");
+
+            useEffect(() => {
+                let alive = true;
+                setLoading(true);
+                setError(null);
+                setStudy(null);
+                setDatasetFilter("all");
+                setGroupFilter("all");
+                fetch(`/api/studies/${encodeURIComponent(studyKey)}`)
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+                    .then(d => { if (alive) setStudy(d); })
+                    .catch(e => { if (alive) setError(e.message); })
+                    .finally(() => { if (alive) setLoading(false); });
+                return () => { alive = false; };
+            }, [studyKey]);
+
+            const rows = study?.tables?.[STUDY_SUMMARY_KEY[studyKey]] || [];
+            const groupField = studyKey === "fidelity" ? "condition"
+                             : studyKey === "robust" ? "condition" : "method";
+            const datasets = [...new Set(rows.map(r => r.dataset).filter(Boolean))].sort();
+            const groups = [...new Set(rows.map(r => r[groupField]).filter(Boolean))].sort();
+            const filtered = rows.filter(r =>
+                (datasetFilter === "all" || r.dataset === datasetFilter) &&
+                (groupFilter === "all" || r[groupField] === groupFilter)
+            );
+
+            const chartDatasets = datasets.length ? datasets : [...new Set(filtered.map(r => r.dataset))].sort();
+            const chartGroups = groups.length ? groups : [...new Set(filtered.map(r => r[groupField]))].sort();
+            const palette = ["#3b82f6", "#06b6d4", "#f59e0b", "#8b5cf6", "#10b981", "#ef4444"];
+            const pick = (d, g, field) => {
+                const r = filtered.find(x => x.dataset === d && x[groupField] === g);
+                return r && typeof r[field] === "number" ? r[field] : null;
+            };
+
+            const meanOverGroups = (d, field) => {
+                const vals = chartGroups.map(g => pick(d, g, field)).filter(v => v !== null);
+                return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+            };
+
+            const primaryDatasets = studyKey === "robust"
+                ? [
+                    { label: "Reference (-5 dB)", data: chartDatasets.map(d => meanOverGroups(d, "accuracy_reference")), backgroundColor: "#3b82f6", borderRadius: 4 },
+                    { label: "Shifted (-8 dB)", data: chartDatasets.map(d => meanOverGroups(d, "accuracy_shifted")), backgroundColor: "#f59e0b", borderRadius: 4 },
+                  ]
+                : chartGroups.map((g, i) => ({
+                    label: g,
+                    data: chartDatasets.map(d => pick(d, g, "accuracy_mean")),
+                    backgroundColor: palette[i % palette.length],
+                    borderRadius: 4,
+                  }));
+            const secondaryField = studyKey === "fidelity" ? "pearson_r_mean"
+                                 : studyKey === "robust" ? "delta_accuracy" : "f1_macro_mean";
+            const secondaryLabel = studyKey === "fidelity" ? "Clean-reference Pearson r"
+                                 : studyKey === "robust" ? "Accuracy delta (shifted - reference)"
+                                 : "Macro-F1 by Dataset and Method";
+            const secondaryDatasets = studyKey === "robust"
+                ? [{ label: "Delta accuracy", data: chartDatasets.map(d => meanOverGroups(d, "delta_accuracy")), backgroundColor: "#10b981", borderRadius: 4 }]
+                : chartGroups.map((g, i) => ({
+                    label: g,
+                    data: chartDatasets.map(d => pick(d, g, secondaryField)),
+                    backgroundColor: palette[i % palette.length],
+                    borderRadius: 4,
+                  }));
+
+            const v = study?.validation;
+            const fileList = Object.values(study?.files || {}).filter(f => f.available);
+
+            return (
+                <div className="study-view">
+                    <div className="study-tabs">
+                        {STUDY_TABS.map(t => (
+                            <button key={t.key} className={`study-tab ${studyKey === t.key ? 'active' : ''}`}
+                                    onClick={() => setStudyKey(t.key)}>
+                                {t.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="bundle-bar">
+                        <span className="bundle-label">Portable results (for another PC)</span>
+                        <a className="bundle-btn" href="/api/results-bundle/export"
+                           title="Download all validated CSV/JSON/XLSX/PNG + checksum manifest">
+                            ↓ Export Results Bundle (.zip)
+                        </a>
+                        <label className="bundle-btn" title="Restore a previously exported bundle on this PC">
+                            ↑ Import Results Bundle
+                            <input type="file" accept=".zip" style={{display:'none'}} onChange={e => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (!file) return;
+                                const fd = new FormData();
+                                fd.append("bundle", file);
+                                setBundleNotice(null);
+                                fetch("/api/results-bundle/import", { method: "POST", body: fd })
+                                    .then(async r => ({
+                                        ok: r.ok,
+                                        data: await r.json().catch(() => ({})),
+                                    }))
+                                    .then(({ok, data}) => setBundleNotice({
+                                        error: !ok,
+                                        text: ok
+                                            ? `Imported ${data.restored_files} validated files (${data.total_bytes} bytes). Reloading views...`
+                                            : (data.error || "Import failed"),
+                                    }))
+                                    .catch(err => setBundleNotice({ error: true, text: err.message }));
+                            }}/>
+                        </label>
+                        {bundleNotice && (
+                            <span className={`cmd-notice ${bundleNotice.error ? 'error' : ''}`}
+                                  style={{padding:'4px 10px'}}>
+                                {bundleNotice.text}
+                            </span>
+                        )}
+                    </div>
+
+                    {loading ? (
+                        <div className="chart-card full"><div className="empty-state">Loading saved study results...</div></div>
+                    ) : error ? (
+                        <div className="chart-card full"><div className="empty-state">Could not load study: {error}</div></div>
+                    ) : !study ? (
+                        <div className="chart-card full"><div className="empty-state">No saved results available.</div></div>
+                    ) : (
+                        <>
+                            <div className="provenance">
+                                <h2>{study.title}</h2>
+                                <div className="sub">{study.subtitle}</div>
+                                <div className="meta">
+                                    <span>source_run: {study.source_runs.join(', ')}</span>
+                                    <span>run_dir: {study.run_dir}</span>
+                                    {v && <span className="validation">
+                                        validation: {v.passed}/{v.checks} checks passed
+                                    </span>}
+                                </div>
+                                <ul className="study-notes">
+                                    {study.notes.map((n, i) => <li key={i}>{n}</li>)}
+                                </ul>
+                            </div>
+
+                            <div className="study-toolbar">
+                                <div className="control-group">
+                                    <label>Dataset</label>
+                                    <select value={datasetFilter} onChange={e => setDatasetFilter(e.target.value)}>
+                                        <option value="all">All ({datasets.length})</option>
+                                        {datasets.map(d => <option key={d} value={d}>{d}</option>)}
+                                    </select>
+                                </div>
+                                <div className="control-group">
+                                    <label>{groupField === "method" ? "Method" : "Condition"}</label>
+                                    <select value={groupFilter} onChange={e => setGroupFilter(e.target.value)}>
+                                        <option value="all">All ({groups.length})</option>
+                                        {groups.map(g => <option key={g} value={g}>{g}</option>)}
+                                    </select>
+                                </div>
+                                <div className="control-group">
+                                    <label>Export validated files</label>
+                                    <div className="file-list">
+                                        {fileList.map(f => (
+                                            <a key={f.key} className="file-chip" href={f.download_url}
+                                               title={`${f.description} (${f.bytes} bytes)`}>
+                                                ↓ {f.key}
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="charts-grid">
+                                <div className="chart-card">
+                                    <h3>Accuracy by Dataset <span>from saved summary CSV</span></h3>
+                                    <StudyBarChart labels={chartDatasets} datasets={primaryDatasets}
+                                                   yTitle="Accuracy" maxY={studyKey === "robust" ? null : 1}/>
+                                </div>
+                                <div className="chart-card">
+                                    <h3>{secondaryLabel} <span>from the same saved summary CSV</span></h3>
+                                    <StudyBarChart labels={chartDatasets} datasets={secondaryDatasets}
+                                                   yTitle={studyKey === "fidelity" ? "Pearson r"
+                                                         : studyKey === "robust" ? "Delta accuracy" : "Macro-F1"}
+                                                   maxY={studyKey === "uda" ? 1 : null}/>
+                                </div>
+                            </div>
+
+                            <div className="chart-card full">
+                                <h3>{studyKey === "fidelity" ? "Dataset x Condition Summary"
+                                    : studyKey === "robust" ? "Dataset x Condition Summary"
+                                    : "Latest 100% Results per Method"}
+                                    <span>{filtered.length} of {rows.length} rows</span></h3>
+                                <DataTable rows={filtered}/>
+                            </div>
+
+                            {studyKey === "uda" && study.tables?.methods_note && (
+                                <div className="chart-card full">
+                                    <h3>Methods and Limitations <span>results_uda/paper_analysis/methods_and_limitations_en.md</span></h3>
+                                    <pre className="note-pre">{study.tables.methods_note}</pre>
+                                </div>
+                            )}
+                        </>
                     )}
                 </div>
             );
@@ -935,10 +1422,10 @@
                     },
                     options: {
                         responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: "#8892a8", font: { size: 10 } } } },
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
                         scales: {
-                            x: { ticks: { color: "#5a6380" }, grid: { display: false } },
-                            y: { beginAtZero: true, max: 1, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } },
+                            x: { ticks: { color: "#64748b" }, grid: { display: false } },
+                            y: { beginAtZero: true, max: 1, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
                         },
                     },
                 });
@@ -971,10 +1458,10 @@
                     },
                     options: {
                         responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: "#8892a8", font: { size: 10 } } } },
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
                         scales: {
-                            x: { title: { display: true, text: "Unlabelled target data", color: "#5a6380" }, ticks: { color: "#5a6380" }, grid: { display: false } },
-                            y: { beginAtZero: true, max: 1, title: { display: true, text: "Accuracy", color: "#5a6380" }, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } },
+                            x: { title: { display: true, text: "Unlabelled target data", color: "#64748b" }, ticks: { color: "#64748b" }, grid: { display: false } },
+                            y: { beginAtZero: true, max: 1, title: { display: true, text: "Accuracy", color: "#64748b" }, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
                         },
                     },
                 });
@@ -1001,10 +1488,10 @@
                     },
                     options: {
                         responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: "#8892a8", font: { size: 10 } } } },
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
                         scales: {
-                            x: { ticks: { color: "#5a6380" }, grid: { display: false } },
-                            y: { beginAtZero: true, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } },
+                            x: { ticks: { color: "#64748b" }, grid: { display: false } },
+                            y: { beginAtZero: true, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
                         },
                     },
                 });
@@ -1029,6 +1516,13 @@
             const [udaProps, setUdaProps] = useState("1.0");
             const [udaEpochs, setUdaEpochs] = useState(60);
             const [udaLambda, setUdaLambda] = useState(1000);
+            const [udaLambdaMmd, setUdaLambdaMmd] = useState(1.0);
+            const [udaLambdaDann, setUdaLambdaDann] = useState(1.0);
+            const [udaScalerFit, setUdaScalerFit] = useState("source_only");
+            const [udaFeatureKind, setUdaFeatureKind] = useState("fbcsp");
+            const [udaTargetSplit, setUdaTargetSplit] = useState("stratified");
+            const [udaSeed, setUdaSeed] = useState(42);
+            const [studyMeta, setStudyMeta] = useState(null);
 
             const loadRuns = useCallback(() => {
                 setLoading(true);
@@ -1050,6 +1544,10 @@
                     .then(r => r.json())
                     .then(d => setUdaOptions(d.datasets || []))
                     .catch(() => setUdaOptions([]));
+                fetch("/api/studies/uda")
+                    .then(r => r.ok ? r.json() : null)
+                    .then(setStudyMeta)
+                    .catch(() => setStudyMeta(null));
             }, []);
 
             useEffect(() => {
@@ -1086,6 +1584,12 @@
                             proportions: udaProps,
                             epochs: Number(udaEpochs),
                             lambda_coral: Number(udaLambda),
+                            lambda_mmd: Number(udaLambdaMmd),
+                            lambda_dann: Number(udaLambdaDann),
+                            scaler_fit: udaScalerFit,
+                            feature_kind: udaFeatureKind,
+                            target_split: udaTargetSplit,
+                            seed: Number(udaSeed),
                         }),
                     });
                     const d = await res.json();
@@ -1109,6 +1613,10 @@
             const datasetLabel = detail?.config?.dataset_name || selected || "—";
             const nSubjects = detail?.config?.subjects?.length ||
                               detail?.config?.synthetic_subjects || "—";
+            const selectionRows = studyMeta?.tables?.run_selection || [];
+            const selectedMeta = selectionRows.find(r => r.run === selected);
+            const duplicates = selectionRows.filter(r => r.duplicate_of);
+            const strictAvailable = studyMeta?.tables?.analysis_summary?.strict_scaler_main_available;
 
             return (
                 <div className="uda-view">
@@ -1173,6 +1681,40 @@
                                 <label>CORAL lambda</label>
                                 <input type="number" value={udaLambda} onChange={e => setUdaLambda(e.target.value)} disabled={launching}/>
                             </div>
+                            <div className="control-group">
+                                <label>MMD lambda</label>
+                                <input type="number" step="0.1" value={udaLambdaMmd} onChange={e => setUdaLambdaMmd(e.target.value)} disabled={launching}/>
+                            </div>
+                            <div className="control-group">
+                                <label>DANN lambda</label>
+                                <input type="number" step="0.1" value={udaLambdaDann} onChange={e => setUdaLambdaDann(e.target.value)} disabled={launching}/>
+                            </div>
+                            <div className="control-group">
+                                <label>Scaler fit (strict default)</label>
+                                <select value={udaScalerFit} onChange={e => setUdaScalerFit(e.target.value)} disabled={launching}>
+                                    <option value="source_only">source_only (strict)</option>
+                                    <option value="source_plus_target_adapt">source_plus_target_adapt (legacy)</option>
+                                </select>
+                            </div>
+                            <div className="control-group">
+                                <label>Feature kind</label>
+                                <select value={udaFeatureKind} onChange={e => setUdaFeatureKind(e.target.value)} disabled={launching}>
+                                    <option value="fbcsp">fbcsp (main)</option>
+                                    <option value="logpower">logpower</option>
+                                    <option value="riemann_tangent">riemann_tangent (sensitivity)</option>
+                                </select>
+                            </div>
+                            <div className="control-group">
+                                <label>Target split</label>
+                                <select value={udaTargetSplit} onChange={e => setUdaTargetSplit(e.target.value)} disabled={launching}>
+                                    <option value="stratified">stratified</option>
+                                    <option value="chronological">chronological</option>
+                                </select>
+                            </div>
+                            <div className="control-group">
+                                <label>Seed</label>
+                                <input type="number" value={udaSeed} onChange={e => setUdaSeed(e.target.value)} disabled={launching}/>
+                            </div>
                             <button className={`start-btn ${launching ? 'running' : 'ready'}`}
                                     onClick={startRun} disabled={launching}>
                                 {launching ? 'Running...' : 'Run UDA'}
@@ -1198,6 +1740,41 @@
                         <div className="uda-head">
                             <h2>Unsupervised Domain Adaptation</h2>
                             <p>Cross-subject EEG motor imagery • Leave-One-Subject-Out • {datasetLabel}</p>
+                        </div>
+
+                        <div className="chart-card full">
+                            <h3>Excel Workbooks <span>saved .xlsx files, no generated numbers</span></h3>
+                            <div className="file-list">
+                                {(detail?.combined_excel || []).map(f => (
+                                    <a key={f} className="file-chip"
+                                       href={`/api/uda/excel/${encodeURIComponent(f)}`}>↓ {f}</a>
+                                ))}
+                                {(detail?.excel || []).map(f => (
+                                    <a key={f} className="file-chip"
+                                       href={`/api/uda/excel/${encodeURIComponent(f)}`}>↓ {f}</a>
+                                ))}
+                                {!(detail?.combined_excel || []).length && !(detail?.excel || []).length && (
+                                    <div className="empty-state" style={{padding:'12px'}}>
+                                        No .xlsx workbooks saved locally. Use "Export Results Bundle" in Study Results to transfer all validated files.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="chart-card full">
+                            <h3>Protocol &amp; Duplicate Control <span>from results_uda/paper_analysis/</span></h3>
+                            {selectedMeta ? (
+                                <div className="protocol-grid">
+                                    <div className="protocol-pill"><span className="k">scaler_fit</span><span className="v">{selectedMeta.scaler_fit}</span></div>
+                                    <div className="protocol-pill"><span className="k">feature_kind</span><span className="v">{selectedMeta.feature_kind}</span></div>
+                                    <div className="protocol-pill"><span className="k">target_split / seed</span><span className="v">{selectedMeta.target_split_mode} / {selectedMeta.seed}</span></div>
+                                    <div className="protocol-pill"><span className="k">selected_role / duplicate_of</span><span className="v">{selectedMeta.selected_role || '—'} / {selectedMeta.duplicate_of || 'none'}</span></div>
+                                </div>
+                            ) : <div className="empty-state">No saved run metadata loaded.</div>}
+                            <ul className="study-notes">
+                                <li>Exact duplicate executions detected: {duplicates.length} ({duplicates.map(d => d.run).join(', ') || 'none'}); duplicates are never averaged as independent observations.</li>
+                                <li>Strict source_only-scaler canonical runs available: {strictAvailable ? 'yes' : 'no'}. Legacy runs use source_plus_target_adapt and are labelled accordingly.</li>
+                            </ul>
                         </div>
 
                         {!detail ? (
@@ -1296,7 +1873,7 @@
                 const W = canvas.width = canvas.offsetWidth;
                 const H = canvas.height = canvas.offsetHeight;
 
-                ctx.fillStyle = "#0a0e17";
+                ctx.fillStyle = "#f8fafc";
                 ctx.fillRect(0, 0, W, H);
 
                 const channels = Math.min(noisyData?.channels ?? 16, 20);
@@ -1307,7 +1884,7 @@
                     for (let ch = 0; ch < channels; ch++) {
                         const yOff = ch * channelH + channelH / 2;
 
-                        ctx.strokeStyle = "rgba(239,68,68,0.5)";
+                        ctx.strokeStyle = "rgba(220,38,38,0.6)";
                         ctx.lineWidth = 0.8;
                         ctx.beginPath();
                         const data = noisyData.noisy[ch];
@@ -1323,8 +1900,8 @@
                         if (denoisedData?.denoised) {
                             const ddata = denoisedData.denoised[ch];
                             if (ddata) {
-                                ctx.strokeStyle = "rgba(59,130,246,0.8)";
-                                ctx.lineWidth = 1;
+                                ctx.strokeStyle = "rgba(29,78,216,0.9)";
+                                ctx.lineWidth = 1.1;
                                 ctx.beginPath();
                                 for (let i = 0; i < ddata.length; i++) {
                                     const x = (i / ddata.length) * W;
@@ -1335,12 +1912,12 @@
                             }
                         }
 
-                        ctx.fillStyle = "rgba(90,99,128,0.4)";
-                        ctx.font = "9px JetBrains Mono";
+                        ctx.fillStyle = "#94a3b8";
+                        ctx.font = "9px 'Inter', sans-serif";
                         ctx.fillText(`Ch${ch + 1}`, 4, ch * channelH + 12);
 
                         if (ch < channels - 1) {
-                            ctx.strokeStyle = "rgba(42,52,80,0.4)";
+                            ctx.strokeStyle = "rgba(148,163,184,0.35)";
                             ctx.lineWidth = 0.5;
                             ctx.beginPath();
                             ctx.moveTo(0, (ch + 1) * channelH);
@@ -1350,16 +1927,16 @@
                     }
                 }
 
-                ctx.fillStyle = "rgba(239,68,68,0.7)";
+                ctx.fillStyle = "rgba(220,38,38,0.75)";
                 ctx.fillRect(W - 180, 8, 8, 8);
-                ctx.fillStyle = "rgba(136,146,168,0.8)";
-                ctx.font = "10px Inter";
+                ctx.fillStyle = "#475569";
+                ctx.font = "10px 'Inter', sans-serif";
                 ctx.fillText("Noisy", W - 168, 16);
 
                 if (denoisedData?.denoised) {
-                    ctx.fillStyle = "rgba(59,130,246,0.8)";
+                    ctx.fillStyle = "rgba(29,78,216,0.9)";
                     ctx.fillRect(W - 100, 8, 8, 8);
-                    ctx.fillStyle = "rgba(136,146,168,0.8)";
+                    ctx.fillStyle = "#475569";
                     ctx.fillText("Denoised", W - 88, 16);
                 }
 
@@ -1398,8 +1975,8 @@
                         maintainAspectRatio: false,
                         plugins: { legend: { display: false } },
                         scales: {
-                            x: { title: { display: true, text: "Epoch", color: "#5a6380" }, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } },
-                            y: { title: { display: true, text: "MSE Loss", color: "#5a6380" }, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" }, type: "logarithmic" }
+                            x: { title: { display: true, text: "Epoch", color: "#64748b" }, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
+                            y: { title: { display: true, text: "MSE Loss", color: "#64748b" }, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" }, type: "logarithmic" }
                         }
                     }
                 });
@@ -1432,10 +2009,10 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: "#8892a8", font: { size: 10 } } } },
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
                         scales: {
-                            x: { ticks: { color: "#5a6380" }, grid: { display: false } },
-                            y: { ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" }, type: "logarithmic" }
+                            x: { ticks: { color: "#64748b" }, grid: { display: false } },
+                            y: { ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" }, type: "logarithmic" }
                         }
                     }
                 });
@@ -1471,25 +2048,25 @@
                 const cellW = (W - pad - 20) / n;
                 const cellH = (H - pad - 20) / n;
 
-                ctx.fillStyle = "#0a0e17";
+                ctx.fillStyle = "#ffffff";
                 ctx.fillRect(0, 0, W, H);
 
                 flatData.forEach(d => {
                     const intensity = d.v / maxVal;
-                    const r = Math.round(59 + intensity * (16 - 59));
-                    const g = Math.round(130 + intensity * (185 - 130));
-                    const b = Math.round(246 + intensity * (129 - 246));
-                    ctx.fillStyle = `rgba(${r},${g},${b},${0.2 + intensity * 0.8})`;
+                    const r = Math.round(239 - intensity * (239 - 29));
+                    const g = Math.round(246 - intensity * (246 - 78));
+                    const b = Math.round(255 - intensity * (255 - 216));
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
                     ctx.fillRect(pad + d.x * cellW + 2, 20 + d.y * cellH + 2, cellW - 4, cellH - 4);
 
-                    ctx.fillStyle = intensity > 0.5 ? "#fff" : "#8892a8";
-                    ctx.font = "bold 16px JetBrains Mono";
+                    ctx.fillStyle = intensity > 0.55 ? "#ffffff" : "#334155";
+                    ctx.font = "bold 16px 'Inter', sans-serif";
                     ctx.textAlign = "center";
                     ctx.fillText(d.v, pad + d.x * cellW + cellW / 2, 20 + d.y * cellH + cellH / 2 + 6);
                 });
 
-                ctx.fillStyle = "#5a6380";
-                ctx.font = "11px Inter";
+                ctx.fillStyle = "#64748b";
+                ctx.font = "11px 'Inter', sans-serif";
                 ctx.textAlign = "center";
                 labels.forEach((l, i) => {
                     ctx.fillText(l, pad + i * cellW + cellW / 2, H - 8);
@@ -1536,7 +2113,7 @@
                             {
                                 label: "Random",
                                 data: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-                                borderColor: "rgba(90,99,128,0.5)",
+                                borderColor: "rgba(100,116,139,0.45)",
                                 borderDash: [5, 5],
                                 pointRadius: 0,
                                 borderWidth: 1.5,
@@ -1547,10 +2124,10 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { labels: { color: "#8892a8", font: { size: 10 } } } },
+                        plugins: { legend: { labels: { color: "#475569", font: { size: 10 } } } },
                         scales: {
-                            x: { title: { display: true, text: "FPR", color: "#5a6380" }, min: 0, max: 1, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } },
-                            y: { title: { display: true, text: "TPR", color: "#5a6380" }, min: 0, max: 1, ticks: { color: "#5a6380" }, grid: { color: "rgba(42,52,80,0.3)" } }
+                            x: { title: { display: true, text: "FPR", color: "#64748b" }, min: 0, max: 1, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } },
+                            y: { title: { display: true, text: "TPR", color: "#64748b" }, min: 0, max: 1, ticks: { color: "#64748b" }, grid: { color: "rgba(148,163,184,0.25)" } }
                         }
                     }
                 });
@@ -1559,6 +2136,302 @@
 
             return <div className="chart-canvas"><canvas ref={canvasRef}></canvas></div>;
         }
+
+        // -------------------- Run Commands tab (allowlisted study CLIs) --------------------
+        function CommandLauncherView() {
+            const [catalog, setCatalog] = useState({ presets: [], targets: {}, state: {} });
+            const [selectedPreset, setSelectedPreset] = useState("fidelity_smoke");
+            const [target, setTarget] = useState("module:signal_fidelity_study.run_expanded");
+            const [args, setArgs] = useState("--smoke");
+            const [cmdState, setCmdState] = useState({ running: false, logs: [], returncode: null });
+            const [cacheInfo, setCacheInfo] = useState({ cache_root: "", datasets: {} });
+            const [selectedDatasets, setSelectedDatasets] = useState([]);
+            const [cacheSubjects, setCacheSubjects] = useState("");
+            const [error, setError] = useState(null);
+            const [notice, setNotice] = useState(null);
+            const consoleRef = useRef(null);
+
+            const loadCache = useCallback(() => {
+                fetch("/api/datasets/cache")
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d) setCacheInfo(d); })
+                    .catch(() => {});
+            }, []);
+
+            const refreshStatus = useCallback(() => {
+                fetch("/api/commands/status")
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d) setCmdState(d); })
+                    .catch(() => {});
+            }, []);
+
+            useEffect(() => {
+                fetch("/api/commands")
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+                    .then(d => {
+                        setCatalog(d);
+                        setCmdState(d.state || { running: false, logs: [] });
+                        const first = (d.presets || [])[0];
+                        if (first) {
+                            setSelectedPreset(first.id);
+                            setTarget(first.target);
+                            setArgs(first.default_args || "");
+                        }
+                    })
+                    .catch(e => setError(e.message));
+                loadCache();
+            }, [loadCache]);
+
+            useEffect(() => {
+                const onLog = d => setCmdState(prev => ({
+                    ...prev, logs: [...(prev.logs || []).slice(-1199), { line: d.line || "" }],
+                }));
+                const onStatus = d => {
+                    setCmdState(prev => ({ ...prev, ...d }));
+                    if (d.running === false) refreshStatus();
+                };
+                const onComplete = d => {
+                    setNotice({
+                        error: !d.success && !d.stopped,
+                        text: d.stopped
+                            ? `Command stopped by user (exit code ${d.returncode}).`
+                            : d.success
+                                ? `Command finished successfully (exit code 0). Reload Study Results / UDA Runs to view new saved files.`
+                                : `Command exited with code ${d.returncode}. Check the log below.`,
+                    });
+                    refreshStatus();
+                    loadCache();
+                };
+                socket.on("command_log", onLog);
+                socket.on("command_status", onStatus);
+                socket.on("command_complete", onComplete);
+                return () => {
+                    socket.off("command_log", onLog);
+                    socket.off("command_status", onStatus);
+                    socket.off("command_complete", onComplete);
+                };
+            }, [refreshStatus, loadCache]);
+
+            useEffect(() => {
+                if (!cmdState.running) return;
+                const timer = setInterval(refreshStatus, 2000);
+                return () => clearInterval(timer);
+            }, [cmdState.running, refreshStatus]);
+
+            useEffect(() => {
+                if (consoleRef.current) consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
+            }, [cmdState.logs]);
+
+            const presets = catalog.presets || [];
+            const groups = [...new Set(presets.map(p => p.group))];
+            const active = presets.find(p => p.id === selectedPreset);
+            const running = Boolean(cmdState.running);
+            const targetDesc = catalog.targets?.[target] || "";
+            const previewCmd = target.startsWith("module:")
+                ? `py -m ${target.slice(7)}${args ? ' ' + args : ''}`
+                : `powershell -NoProfile -ExecutionPolicy Bypass -File ${target.slice(7)}${args ? ' ' + args : ''}`;
+
+            const choosePreset = p => {
+                setSelectedPreset(p.id);
+                setTarget(p.target);
+                setArgs(p.default_args || "");
+                setError(null);
+                setNotice(null);
+            };
+
+            const startCommand = async () => {
+                setError(null);
+                setNotice(null);
+                try {
+                    const res = await fetch("/api/commands/start", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ preset: selectedPreset || null, target, args }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+                    setCmdState(prev => ({
+                        ...prev, running: true, logs: [], returncode: null,
+                        label: d.label, command: d.command,
+                        started_at: new Date().toISOString(),
+                    }));
+                } catch (e) {
+                    setError(e.message);
+                }
+            };
+
+            const stopCommand = async () => {
+                await fetch("/api/commands/stop", { method: "POST" });
+                setNotice({ error: false, text: "Stop requested — terminating process tree..." });
+            };
+
+            const prepareDatasets = async (keys) => {
+                if (!keys.length) {
+                    setError("Select at least one dataset first");
+                    return;
+                }
+                setError(null);
+                setNotice(null);
+                try {
+                    const res = await fetch("/api/datasets/prepare", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ datasets: keys, subjects: cacheSubjects }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+                    setCmdState(prev => ({
+                        ...prev, running: true, logs: [], returncode: null,
+                        label: d.label, command: d.command,
+                        started_at: new Date().toISOString(),
+                    }));
+                } catch (e) {
+                    setError(e.message);
+                }
+            };
+
+            const cacheEntries = Object.values(cacheInfo.datasets || {});
+            const paperEntries = cacheEntries.filter(d => d.in_paper_studies);
+            const missingPaper = paperEntries.filter(d => d.status !== "ready").map(d => d.dataset);
+
+            return (
+                <div className="cmd-view">
+                    <aside className="cmd-sidebar">
+                        <div className="sidebar-section">
+                            <h3>Study Presets</h3>
+                            <div className="cmd-groups">
+                                {groups.map(g => (
+                                    <div key={g}>
+                                        <div className="cmd-group-title">{g}</div>
+                                        <div className="cmd-preset-list">
+                                            {presets.filter(p => p.group === g).map(p => (
+                                                <button key={p.id}
+                                                        className={`cmd-preset ${selectedPreset === p.id ? 'active' : ''}`}
+                                                        onClick={() => choosePreset(p)}
+                                                        disabled={running}>
+                                                    <span className="p-title">{p.label}</span>
+                                                    <span className="p-group">{p.target.split(':')[1]}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </aside>
+
+                    <main className="cmd-main">
+                        <div className="cmd-head">
+                            <h2>Run Command</h2>
+                            <p>Launch allowlisted study CLIs from the dashboard — same commands as the terminal, with live logs and Stop. Missing MOABB datasets are downloaded automatically on first run, or pre-download below.</p>
+                        </div>
+
+                        <div className="chart-card full">
+                            <h3>Dataset Cache <span>MNE_DATA: {cacheInfo.cache_root || 'loading...'}</span></h3>
+                            <div className="cmd-actions">
+                                <button className="ghost-btn" onClick={loadCache} disabled={running}>↻ Refresh status</button>
+                                <button className="cmd-run-btn" style={{padding:'8px 14px'}}
+                                        onClick={() => prepareDatasets(selectedDatasets.length ? selectedDatasets : missingPaper)}
+                                        disabled={running}>
+                                    ↓ Download {selectedDatasets.length ? `Selected (${selectedDatasets.length})` : `Missing / Partial (${missingPaper.length})`}
+                                </button>
+                                <div className="control-group" style={{marginBottom:0, minWidth:160}}>
+                                    <label style={{fontSize:10}}>Limit subjects (optional)</label>
+                                    <input value={cacheSubjects} onChange={e => setCacheSubjects(e.target.value)}
+                                           placeholder="all" disabled={running}/>
+                                </div>
+                            </div>
+                            <div className="cache-grid">
+                                {cacheEntries.map(d => (
+                                    <label className="cache-row" key={d.dataset} title={d.cache_dir}>
+                                        <input type="checkbox" checked={selectedDatasets.includes(d.dataset)}
+                                               disabled={running}
+                                               onChange={e => setSelectedDatasets(prev =>
+                                                   e.target.checked
+                                                       ? [...prev, d.dataset]
+                                                       : prev.filter(k => k !== d.dataset))}/>
+                                        <span className="c-name">{d.dataset}</span>
+                                        <span className={`cache-badge cache-${d.status}`}>{d.status}</span>
+                                        <span className="c-meta">{d.cached_subjects}/{d.total_subjects} subj • {d.cached_mb} MB</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
+
+                        {active?.warning && <div className="cmd-warning">⚠ {active.warning}</div>}
+                        {error && <div className="cmd-notice error">{error}</div>}
+                        {notice && <div className={`cmd-notice ${notice.error ? 'error' : ''}`}>{notice.text}</div>}
+
+                        <div className="chart-card full">
+                            <h3>Command <span>working directory: repository root • no shell execution</span></h3>
+                            <div className="control-group">
+                                <label>Target script / module (allowlisted)</label>
+                                <select value={target} onChange={e => {
+                                    setTarget(e.target.value);
+                                    setSelectedPreset(presets.find(p => p.target === e.target.value)?.id || null);
+                                    setError(null);
+                                    setNotice(null);
+                                }} disabled={running}>
+                                    {Object.entries(catalog.targets || {}).map(([t, desc]) => (
+                                        <option key={t} value={t}>{t} — {desc}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="control-group">
+                                <label>Arguments (terminal flags)</label>
+                                <input value={args} onChange={e => setArgs(e.target.value)} disabled={running}
+                                       placeholder={active?.hint || "--all-paper-datasets"} />
+                                <div style={{fontSize:10.5, color:'var(--text-muted)', marginTop:5}}>
+                                    Hint: {active?.hint || targetDesc}
+                                </div>
+                            </div>
+                            {active?.description && (
+                                <p style={{fontSize:11.5, color:'var(--text-secondary)', margin:'4px 0 12px'}}>
+                                    {active.description}
+                                </p>
+                            )}
+                            <div className="cmd-preview"><span className="prompt">PS&gt;</span> {previewCmd}</div>
+                            <div className="cmd-actions" style={{marginTop:14}}>
+                                {!running ? (
+                                    <button className="cmd-run-btn" onClick={startCommand}>▶ Run Command</button>
+                                ) : (
+                                    <button className="cmd-stop-btn" onClick={stopCommand}>■ Stop Command</button>
+                                )}
+                                <span className="status-badge" style={{
+                                    background: running ? 'var(--accent-blue-soft)' : 'var(--bg-hover)',
+                                    color: running ? 'var(--accent-blue)' : 'var(--text-muted)',
+                                    borderColor: running ? '#bfdbfe' : 'var(--border)',
+                                }}>
+                                    <div className="status-dot" style={{
+                                        background: running ? 'var(--accent-blue)' : '#94a3b8',
+                                    }}></div>
+                                    {running ? `Running${cmdState.label ? ': ' + cmdState.label : ''}`
+                                             : cmdState.returncode != null
+                                                 ? `Last exit code: ${cmdState.returncode}`
+                                                 : 'Idle'}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="chart-card full">
+                            <h3>Live Output <span>stdout / stderr streamed from the process</span></h3>
+                            <div className="cmd-console" ref={consoleRef}>
+                                {(cmdState.logs || []).map((l, i) => (
+                                    <div className="line" key={i}>{l.line}</div>
+                                ))}
+                                {!cmdState.logs?.length && (
+                                    <span style={{color:'var(--text-muted)'}}>No output yet. Choose a preset and click Run Command.</span>
+                                )}
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            );
+        }
+
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.color = "#475569";
+        Chart.defaults.font.size = 11;
 
         ReactDOM.createRoot(document.getElementById("root")).render(<App />);
     </script>

@@ -86,6 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--csp-components", type=int, default=4)
     p.add_argument("--feature-kind", choices=["fbcsp", "logpower", "riemann_tangent"],
                    default="fbcsp")
+    p.add_argument("--scaler-fit", choices=["source_only", "source_plus_target_adapt"],
+                   default="source_only",
+                   help="Feature scaler statistics: labelled source_train only "
+                        "(strict) or source_train + unlabelled target_adapt.")
     p.add_argument("--backbone", choices=["mlp", "shallow_fbcsp", "deep4"], default="mlp")
     p.add_argument("--target-test-ratio", type=float, default=0.2)
     p.add_argument("--source-val-ratio", type=float, default=0.2)
@@ -131,6 +135,7 @@ def config_from_args(args, dataset_name=None) -> UDAConfig:
         band=tuple(args.band),
         csp_components=args.csp_components,
         feature_kind=args.feature_kind,
+        scaler_fit=args.scaler_fit,
         backbone=args.backbone,
         tune_hyperparams=args.tune_hyperparams,
         tune_epochs=args.tune_epochs,

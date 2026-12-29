@@ -288,7 +288,9 @@ def print_summary(summary: pd.DataFrame) -> None:
 def _raw_features(fold, cfg: UDAConfig) -> FeatureSet:
     """Build a FeatureSet from raw windows for EEGNet backbone.
 
-    Standardization is fit on source-train + target-adapt only (no test leakage).
+    Standardization follows ``cfg.scaler_fit``: labelled source_train only
+    (strict default), or source_train + unlabelled target_adapt (legacy).
+    Target test data are never used for fitting.
     """
     def to3(x):
         x = np.asarray(x, dtype=np.float32)
@@ -298,7 +300,8 @@ def _raw_features(fold, cfg: UDAConfig) -> FeatureSet:
     sv = to3(fold.source_val)
     ta = to3(fold.target_adapt)
     te = to3(fold.target_test)
-    ref = np.concatenate([src, ta], axis=0)
+    ref = (src if cfg.scaler_fit == "source_only"
+           else np.concatenate([src, ta], axis=0))
     mean = ref.mean(axis=(0, 2), keepdims=True)
     std = ref.std(axis=(0, 2), keepdims=True) + 1e-6
     scale = lambda a: ((a - mean) / std).astype(np.float32)

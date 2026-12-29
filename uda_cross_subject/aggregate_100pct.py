@@ -11,6 +11,7 @@ inside ``results_uda/run_*``; no number is entered by hand. The script writes:
 * a combined workbook of all run summaries via ``reporting.write_combined_workbook``
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -43,19 +44,32 @@ def aggregate(base_dir):
                   & (df["dataset"].isin(DATASETS))]
         if full.empty:
             continue
-        candidates.append((_run_timestamp(run_dir), run_dir, full))
+        stamp = _run_timestamp(run_dir)
+        cfg = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        # Prefer strict source-only scaler, then consistent FBCSP features, then
+        # larger subject coverage, then the most recent run.  This keeps legacy
+        # duplicates and the BCI2A Riemann-tangent sensitivity out of the main table.
+        rank = (
+            1 if cfg.get("scaler_fit") == "source_only" else 0,
+            1 if cfg.get("feature_kind", "fbcsp") == "fbcsp" else 0,
+            int(full["n_subjects"].max()),
+            stamp,
+        )
+        candidates.append((rank, stamp, run_dir, full))
     candidates.sort(key=lambda x: x[0])
 
     latest = {}
-    for stamp, run_dir, full in candidates:
+    for rank, stamp, run_dir, full in candidates:
         for dataset, group in full.groupby("dataset"):
-            latest[dataset] = (stamp, run_dir, group.copy())
+            current = latest.get(dataset)
+            if current is None or rank > current[0]:
+                latest[dataset] = (rank, stamp, run_dir, group.copy())
 
     per_method, checks = [], []
     for dataset in DATASETS:
         if dataset not in latest:
             continue
-        stamp, run_dir, group = latest[dataset]
+        _, stamp, run_dir, group = latest[dataset]
         stats_path = run_dir / "statistics.csv"
         stats = (pd.read_csv(stats_path) if stats_path.is_file()
                  else pd.DataFrame())

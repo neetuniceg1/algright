@@ -1,8 +1,10 @@
 """Feature preparation shared by all four UDA conditions.
 
-FBCSP is fitted on *source labelled trials only*.  The scaler is fitted on
-source training features plus the unlabelled target adaptation features; the
-held-out target test partition is never used for fitting (paper 4.3/4.7).
+FBCSP and (by default) the feature scaler are fitted on *source labelled
+trials only*.  ``cfg.scaler_fit='source_plus_target_adapt'`` reproduces the
+earlier pipeline where unlabelled target adaptation features also contributed
+to scaler statistics.  The held-out target test partition is never used for
+fitting under either option (paper 4.3/4.7).
 """
 
 import sys
@@ -136,8 +138,12 @@ class FeatureBuilder:
         zt = np.asarray(transform(fold.target_adapt), dtype=np.float64)
         zte = np.asarray(transform(fold.target_test), dtype=np.float64)
 
-        # Unsupervised target adaptation statistics are allowed; test is not.
-        self.scaler_.fit(np.vstack([zs, zt]))
+        # Strict baseline uses labelled source statistics only; the legacy
+        # option also includes unlabelled target adaptation. Test is never used.
+        if self.cfg.scaler_fit == "source_only":
+            self.scaler_.fit(zs)
+        else:
+            self.scaler_.fit(np.vstack([zs, zt]))
 
         def scale(arr):
             if len(arr) == 0:
