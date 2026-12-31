@@ -9,6 +9,7 @@ import re
 import json
 import shlex
 import time
+import importlib.util
 import numpy as np
 import base64
 import io
@@ -30,6 +31,7 @@ sys.path.insert(0, BASE_DIR)
 from flask import Flask, send_from_directory, send_file, jsonify, request, abort
 from flask_socketio import SocketIO, emit
 from studies_api import studies_bp
+from files_api import files_bp
 
 from config import PipelineConfig
 from synthetic import generate_eeg_trials, inject_noise
@@ -48,6 +50,7 @@ from scipy.signal import welch
 
 app = Flask(__name__, static_folder=STATIC_DIR)
 app.register_blueprint(studies_bp)
+app.register_blueprint(files_bp)
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 ALL_DATASETS = ("all",) + tuple(DATASETS)
@@ -920,6 +923,9 @@ def _build_pipeline_config(data):
     filter_type = str(data.get("filter", "lms"))
     if filter_type not in ("lms", "rls"):
         raise ValueError("filter must be 'lms' or 'rls'")
+    classifier = str(data.get("classifier", "auto"))
+    if classifier not in ("svm", "lda", "auto"):
+        raise ValueError("classifier must be 'svm', 'lda' or 'auto'")
     dataset_name = str(data.get("dataset", "physionet"))
     if dataset_name not in ALL_DATASETS:
         raise ValueError(f"Unknown dataset: {dataset_name}")
@@ -932,6 +938,7 @@ def _build_pipeline_config(data):
         epochs=epochs,
         batch_size=batch_size,
         filter_type=filter_type,
+        classifier=classifier,
         dataset_name=dataset_name,
         dataset_subjects=subject_list,
     ), mode
@@ -1258,11 +1265,33 @@ ALLOWED_TARGETS = {
     "module:robust_eeg_noise_shift_study.runner": "Robust Noise Shift study CLI",
     "module:uda_cross_subject.run_uda": "UDA experiment CLI",
     "module:uda_cross_subject.aggregate_100pct": "UDA 100% aggregation CLI",
-    "module:uda_cross_subject.paper_analysis": "UDA paper analysis CLI",
-    "script:uda_cross_subject/re_run_strict_baseline.ps1": "UDA strict baseline rerun script (~2.5 h)",
+    "module:uda_cross_subject.paper_analysis": "UDA paper analysis CLI (user-owned, local only)",
+    "script:uda_cross_subject/re_run_strict_baseline.ps1": "UDA strict baseline rerun script (~2.5 h, user-owned, local only)",
     "module:run_pipeline": "Original adaptive denoising pipeline CLI",
     "module:run_streaming": "Mock EEG LSL streamer CLI",
+    "module:view_data": "EEG raw data / dataset inspection CLI (results/data_preview_*.png)",
+    "module:make_results_excel": "Aggregate pipeline metrics.json into Excel workbooks",
+    "module:make_paper_tables": "Regenerate Paper_Tables_Filled.md from saved results",
+    "module:make_viva_excel": "Regenerate Viva_Questions_Answers.xlsx",
+    "module:realtime_lr_rest_controller.run_phase1": "Real-time LR/Rest controller phase-1 simulation",
+    "module:pytest": "Run the real-time controller test suite",
     "module:dashboard.download_datasets": "MOABB dataset pre-download CLI (MNE_DATA cache)",
+    "module:dashboard.results_bundle": "Portable results bundle export/import CLI (SHA-256 manifest)",
+}
+
+CONTROLLER_PYTHONPATH = str(Path(REPO_ROOT) / "realtime_lr_rest_controller" / "src")
+TARGET_ENV = {
+    "module:realtime_lr_rest_controller.run_phase1": {"PYTHONPATH": CONTROLLER_PYTHONPATH},
+    "module:pytest": {"PYTHONPATH": CONTROLLER_PYTHONPATH},
+}
+# Path-valued flags, limited to one approved root per target. Study runners
+# intentionally have no entry here so their output locations cannot be changed.
+PATH_FLAGS_BY_TARGET = {
+    "module:make_results_excel": {"--base": "results", "--out": "results"},
+    "module:realtime_lr_rest_controller.run_phase1": {"--output-dir": "realtime_lr_rest_controller"},
+    "module:uda_cross_subject.aggregate_100pct": {"--results-dir": "results_uda"},
+    "module:uda_cross_subject.paper_analysis": {"--results-dir": "results_uda", "--out-dir": "results_uda"},
+    "module:dashboard.results_bundle": {"--out": "results", "--bundle": "results"},
 }
 
 COMMAND_PRESETS = [
@@ -1413,6 +1442,96 @@ COMMAND_PRESETS = [
         "hint": "--duration 30 --channels 64 --sfreq 250",
         "description": "Simulated EEG LSL stream for acquisition checks.",
     },
+    {
+        "id": "pipeline_all_datasets",
+        "group": "Pipeline & Tools",
+        "label": "Pipeline on all datasets",
+        "target": "module:run_pipeline",
+        "default_args": "--mode dataset --dataset all --subjects 1 2 3",
+        "hint": "--mode dataset --dataset all --subjects 1 2 3 | --noise-snr -5.0 --filter lms --classifier auto",
+        "description": "Original pipeline over all 13 MOABB datasets and Excel summary.",
+    },
+    {
+        "id": "view_data_list",
+        "group": "Data Inspection",
+        "label": "List supported datasets",
+        "target": "module:view_data",
+        "default_args": "--list",
+        "hint": "--list | --dataset bci2a --subject 1 --trial 0 --channel 0",
+        "description": "Print MOABB dataset names and raw data folder; saves data_preview PNG when inspecting.",
+    },
+    {
+        "id": "view_data_bci2a",
+        "group": "Data Inspection",
+        "label": "Inspect BCI2A subject 1",
+        "target": "module:view_data",
+        "default_args": "--dataset bci2a --subject 1 --trial 0 --channel 0",
+        "hint": "--dataset bci2a --subject 1 --trial 0 --channel 0",
+        "description": "Print real array shape/values/PSD and save results/data_preview_bci2a_s1.png.",
+    },
+    {
+        "id": "excel_results",
+        "group": "Reports & Exports",
+        "label": "Build pipeline Excel summary",
+        "target": "module:make_results_excel",
+        "default_args": "--base results --master",
+        "hint": "--base results --master --no-individual | --out results/custom.xlsx",
+        "description": "Aggregate saved results/run_*/metrics.json into Excel workbooks.",
+    },
+    {
+        "id": "paper_tables",
+        "group": "Reports & Exports",
+        "label": "Regenerate paper Tables 1-8",
+        "target": "module:make_paper_tables",
+        "default_args": "",
+        "hint": "No arguments; reads saved results metadata and results_uda CSVs",
+        "description": "Rebuild Paper_Tables_Filled.md strictly from saved validated results.",
+    },
+    {
+        "id": "viva_excel",
+        "group": "Reports & Exports",
+        "label": "Regenerate Viva Q&A Excel",
+        "target": "module:make_viva_excel",
+        "default_args": "",
+        "hint": "No arguments; writes Viva_Questions_Answers.xlsx",
+        "description": "Rebuild the viva Q&A workbook including the documented commands sheet.",
+    },
+    {
+        "id": "bundle_export_cli",
+        "group": "Reports & Exports",
+        "label": "Export portable results bundle",
+        "target": "module:dashboard.results_bundle",
+        "default_args": "export --out results/results_bundle.zip",
+        "hint": "export --out results/results_bundle.zip | import results/results_bundle.zip",
+        "description": "Package all saved validated study files with a SHA-256 manifest into one zip.",
+    },
+    {
+        "id": "dataset_download_cli",
+        "group": "Reports & Exports",
+        "label": "Pre-download MOABB datasets",
+        "target": "module:dashboard.download_datasets",
+        "default_args": "--datasets physionet bci2a",
+        "hint": "--datasets physionet bci2a --subjects 1 2 3",
+        "description": "CLI equivalent of the Dataset Cache download panel.",
+    },
+    {
+        "id": "controller_phase1",
+        "group": "Controller & Tests",
+        "label": "LR/Rest controller phase-1",
+        "target": "module:realtime_lr_rest_controller.run_phase1",
+        "default_args": "--windows 12 --debounce 2 --cooldown 0 --output-dir realtime_lr_rest_controller/runs",
+        "hint": "--windows 40 --model logreg --confidence 0.65 --debounce 2 --cooldown 0.5 --output-dir realtime_lr_rest_controller/runs",
+        "description": "Run the real-time left/right/rest controller simulation (PYTHONPATH configured automatically).",
+    },
+    {
+        "id": "controller_tests",
+        "group": "Controller & Tests",
+        "label": "Controller pytest suite",
+        "target": "module:pytest",
+        "default_args": "realtime_lr_rest_controller/tests -q",
+        "hint": "realtime_lr_rest_controller/tests -q",
+        "description": "Run the phase-1 controller unit tests without leaving the dashboard.",
+    },
 ]
 
 command_state = {
@@ -1431,11 +1550,42 @@ command_state = {
 command_lock = threading.Lock()
 
 FORBIDDEN_ARG_CHARS = (";", "|", "&", "<", ">", "`", "$", "\\", "\n", "\r")
-FORBIDDEN_ARG_FLAGS = ("--output-dir", "--results-dir", "--out-dir")
+FORBIDDEN_ARG_FLAGS = ("--output-dir", "--results-dir", "--out-dir", "--out", "--base", "--bundle")
+_HELP_CACHE = {}
 
 
-def _parse_command_args(raw):
-    """Tokenise user-supplied extra args without invoking a shell."""
+def _target_available(target):
+    """True when the allowlisted module/script exists in this checkout."""
+    if not target.startswith("module:"):
+        return (Path(REPO_ROOT) / target.split(":", 1)[1]).is_file()
+    mod_name = target.split(":", 1)[1]
+    parts = mod_name.split(".")
+    # Local modules and src-layout packages (controller) are checked on disk
+    # first so availability does not depend on the server's own sys.path.
+    for base in (Path(REPO_ROOT), Path(REPO_ROOT) / "realtime_lr_rest_controller" / "src"):
+        candidate = base.joinpath(*parts)
+        if candidate.with_suffix(".py").is_file() or (candidate / "__init__.py").is_file():
+            return True
+    try:
+        return importlib.util.find_spec(mod_name) is not None
+    except (ImportError, ValueError, ModuleNotFoundError):
+        return False
+
+
+def _validate_path_flag(flag, value, allowed_root):
+    text = "" if value is None else str(value)
+    if (not text or os.path.isabs(text) or ".." in Path(text).parts
+            or re.match(r"^[A-Za-z]:", text) or text.startswith("/")):
+        raise ValueError(f"{flag} must be a relative path inside {allowed_root}/")
+    resolved = (Path(REPO_ROOT) / text).resolve()
+    root = (Path(REPO_ROOT) / allowed_root).resolve()
+    if resolved != root and root not in resolved.parents:
+        raise ValueError(f"{flag} must stay inside {allowed_root}/ to keep study outputs separate")
+    return text
+
+
+def _parse_command_args(raw, target=None):
+    """Tokenise extra args without a shell; confine path flags per target."""
     text = "" if raw is None else str(raw)
     if any(ch in text for ch in FORBIDDEN_ARG_CHARS):
         raise ValueError("Shell metacharacters and Windows paths are not allowed in arguments")
@@ -1443,13 +1593,38 @@ def _parse_command_args(raw):
         tokens = shlex.split(text, posix=True)
     except ValueError as exc:
         raise ValueError(f"Could not parse arguments: {exc}") from exc
-    for token in tokens:
+    allowed_paths = PATH_FLAGS_BY_TARGET.get(target, {})
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
         if ".." in token or re.match(r"^[A-Za-z]:", token):
             raise ValueError(f"Path-like argument is not allowed: {token!r}")
-        flag = token.split("=", 1)[0]
-        if flag in FORBIDDEN_ARG_FLAGS or flag.startswith(FORBIDDEN_ARG_FLAGS):
-            raise ValueError("Output directory overrides are disabled to keep studies separate")
+        flag, sep, inline_value = token.partition("=")
+        if flag in allowed_paths:
+            if sep:
+                _validate_path_flag(flag, inline_value, allowed_paths[flag])
+            else:
+                if i + 1 >= len(tokens):
+                    raise ValueError(f"Missing value for {flag}")
+                _validate_path_flag(flag, tokens[i + 1], allowed_paths[flag])
+                i += 1
+        elif flag in FORBIDDEN_ARG_FLAGS or flag.startswith(FORBIDDEN_ARG_FLAGS):
+            raise ValueError("Output directory overrides are disabled for this target to keep studies separate")
+        i += 1
     return tokens
+
+
+def _command_env(target):
+    env = os.environ.copy()
+    env.update(TARGET_ENV.get(target, {}))
+    return env
+
+
+def _command_argv(target, extra_args):
+    if target.startswith("module:"):
+        return [sys.executable, "-m", target.split(":", 1)[1], *extra_args]
+    return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", target.split(":", 1)[1], *extra_args]
 
 
 def _append_command_log(line):
@@ -1508,8 +1683,36 @@ def api_commands_catalog():
     return jsonify({
         "presets": COMMAND_PRESETS,
         "targets": ALLOWED_TARGETS,
+        "target_available": {t: _target_available(t) for t in ALLOWED_TARGETS},
         "state": _to_serializable(state),
     })
+
+
+@app.route("/api/commands/help")
+def api_commands_help():
+    """Capture --help from an allowlisted target so users see every CLI flag."""
+    target = request.args.get("target")
+    if target not in ALLOWED_TARGETS:
+        return jsonify({"error": "Command target is not allowlisted"}), 400
+    if not _target_available(target):
+        return jsonify({"error": "Target is not available in this checkout"}), 400
+    if not target.startswith("module:"):
+        preset = next((p for p in COMMAND_PRESETS if p["target"] == target), None)
+        return jsonify({"target": target, "help": (preset or {}).get("hint", "No --help available for PowerShell scripts.")})
+    if target in _HELP_CACHE:
+        return jsonify({"target": target, "help": _HELP_CACHE[target]})
+    cmd = [sys.executable, "-m", target.split(":", 1)[1], "--help"]
+    try:
+        proc = subprocess.run(cmd, cwd=REPO_ROOT, env=_command_env(target),
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=25)
+        text = (proc.stdout + proc.stderr).strip() or "No help text returned."
+    except subprocess.TimeoutExpired:
+        text = "Help request timed out."
+    except OSError as exc:
+        return jsonify({"error": f"Could not read help: {exc}"}), 500
+    _HELP_CACHE[target] = text[:30000]
+    return jsonify({"target": target, "help": _HELP_CACHE[target]})
 
 
 @app.route("/api/commands/status")
@@ -1524,8 +1727,12 @@ def _launch_command(cmd, label, target, preset_id=None):
     with command_lock:
         if command_state["running"]:
             return {"error": "A study command is already running"}, 409
+        command_state["running"] = True
+        command_state["label"] = label
     with uda_lock:
         if uda_state["running"]:
+            with command_lock:
+                command_state["running"] = False
             return {"error": "A UDA run is already running in the UDA Runs tab"}, 409
 
     stopped_flag = {"value": False}
@@ -1533,6 +1740,7 @@ def _launch_command(cmd, label, target, preset_id=None):
         proc = subprocess.Popen(
             cmd,
             cwd=REPO_ROOT,
+            env=_command_env(target),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -1541,6 +1749,8 @@ def _launch_command(cmd, label, target, preset_id=None):
             bufsize=1,
         )
     except Exception as exc:
+        with command_lock:
+            command_state["running"] = False
         return {"error": f"Could not start process: {exc}"}, 500
 
     with command_lock:
@@ -1573,28 +1783,18 @@ def api_commands_start():
     if target not in ALLOWED_TARGETS:
         return jsonify({"error": f"Command target is not allowlisted: {target!r}"}), 400
     # Some study entrypoints are user-owned and may not exist in a fresh clone.
-    if target.startswith("module:"):
-        mod_path = Path(REPO_ROOT).joinpath(*target.split(":", 1)[1].split("."))
-        exists = mod_path.with_suffix(".py").is_file() or (mod_path / "__init__.py").is_file()
-    else:
-        exists = (Path(REPO_ROOT) / target.split(":", 1)[1]).is_file()
-    if not exists:
+    if not _target_available(target):
         return jsonify({"error": f"Target is not available in this checkout: {target}"}), 400
 
     raw_args = payload.get("args")
     if raw_args is None:
         raw_args = preset["default_args"] if preset else ""
     try:
-        extra_args = _parse_command_args(raw_args)
+        extra_args = _parse_command_args(raw_args, target=target)
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    if target.startswith("module:"):
-        cmd = [sys.executable, "-m", target.split(":", 1)[1], *extra_args]
-    else:
-        script = target.split(":", 1)[1]
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, *extra_args]
-
+    cmd = _command_argv(target, extra_args)
     label = preset["label"] if preset else (payload.get("label") or ALLOWED_TARGETS[target])
     result, status = _launch_command(cmd, label, target, preset_id=preset_id)
     return jsonify(result), status
@@ -1631,14 +1831,17 @@ def api_uda_excel(filename):
 def api_results_bundle_export():
     from results_bundle import build_bundle
     from io import BytesIO
+    scope = request.args.get("scope", "studies")
+    if scope not in ("studies", "all"):
+        return jsonify({"error": "scope must be 'studies' or 'all'"}), 400
     try:
-        payload, summary = build_bundle(REPO_ROOT)
+        payload, summary = build_bundle(REPO_ROOT, scope=scope)
     except Exception as exc:
         return jsonify({"error": f"Could not build bundle: {exc}"}), 500
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     return send_file(
         BytesIO(payload), as_attachment=True,
-        download_name=f"eeg_results_bundle_{stamp}.zip",
+        download_name=f"eeg_results_bundle_{scope}_{stamp}.zip",
         mimetype="application/zip",
     )
 
@@ -1662,6 +1865,6 @@ if __name__ == "__main__":
     print("=" * 50)
     print("  EEG Dashboard Server")
     print("  Open http://localhost:5000 in your browser")
-    print("  Tabs: Live Pipeline | Study Results | UDA Runs | Run Commands")
+    print("  Tabs: Live Pipeline | Study Results | UDA Runs | Run Commands | Files & Data")
     print("=" * 50)
     socketio.run(app, host="0.0.0.0", port=5000, debug=False, allow_unsafe_werkzeug=True)

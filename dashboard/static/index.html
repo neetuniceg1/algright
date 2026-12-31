@@ -674,6 +674,63 @@
         }
         .bundle-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); background: var(--accent-blue-soft); }
 
+        /* ---- Files & Data tab ---- */
+        .files-view { padding: 20px 28px 36px; max-height: calc(100vh - 100px); overflow-y: auto; }
+        .files-view .cmd-head { margin-bottom: 14px; }
+        .files-layout {
+            display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px;
+            align-items: start;
+        }
+        .files-panel {
+            background: var(--bg-surface); border: 1px solid var(--border);
+            border-radius: 10px; padding: 12px; box-shadow: var(--shadow-sm);
+            max-height: 620px; overflow-y: auto;
+        }
+        .files-panel h3 {
+            font-size: 12px; font-weight: 700; margin-bottom: 10px;
+            color: var(--text-primary);
+        }
+        .run-list { display: flex; flex-direction: column; gap: 4px; }
+        .run-item {
+            padding: 7px 9px; border: 1px solid var(--border); border-radius: 7px;
+            background: var(--bg-subtle); cursor: pointer; text-align: left;
+            font-family: inherit; font-size: 11px; color: var(--text-primary);
+            display: flex; flex-direction: column; gap: 2px;
+        }
+        .run-item:hover { border-color: #93c5fd; background: var(--accent-blue-soft); }
+        .run-item.active { border-color: var(--accent-blue); background: var(--accent-blue-soft); }
+        .run-item .r-name { font-weight: 600; word-break: break-all; }
+        .run-item .r-meta { color: var(--text-muted); font-size: 10px; }
+        .files-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .files-table th, .files-table td {
+            text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border);
+        }
+        .files-table th { color: var(--text-muted); font-weight: 600; font-size: 10px; text-transform: uppercase; }
+        .files-table td a, .files-table td button {
+            color: var(--accent-blue); font-family: inherit; font-size: 11px;
+            background: none; border: none; cursor: pointer; padding: 0 6px 0 0;
+            text-decoration: none; font-weight: 600;
+        }
+        .files-table td a:hover, .files-table td button:hover { text-decoration: underline; }
+        .preview-box {
+            background: var(--bg-subtle); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px 12px; margin-top: 12px;
+            max-height: 460px; overflow: auto;
+        }
+        .preview-box img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); }
+        .preview-box .note-pre { max-height: 420px; overflow: auto; }
+        .inline-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+        .mini-card {
+            padding: 10px 12px; background: var(--bg-subtle);
+            border: 1px solid var(--border); border-radius: 8px; font-size: 11px;
+        }
+        .mini-card .m-title { font-weight: 700; color: var(--text-primary); }
+        .mini-card .m-meta { color: var(--text-muted); font-size: 10px; margin-top: 3px; }
+        @media (max-width: 1100px) {
+            .files-layout { grid-template-columns: 1fr; }
+            .files-view { max-height: none; }
+        }
+
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
@@ -717,8 +774,23 @@
             );
         }
 
+        const TAB_KEYS = ["pipeline", "studies", "uda", "commands", "files"];
+        const _tabFromHash = () => {
+            const h = (window.location.hash || "").replace(/^#/, "");
+            return TAB_KEYS.includes(h) ? h : "pipeline";
+        };
+
         function App() {
-            const [activeTab, setActiveTab] = useState("pipeline");
+            const [activeTab, setActiveTab] = useState(_tabFromHash);
+            useEffect(() => {
+                const onHash = () => setActiveTab(_tabFromHash());
+                window.addEventListener("hashchange", onHash);
+                return () => window.removeEventListener("hashchange", onHash);
+            }, []);
+            const goTab = (tab) => {
+                setActiveTab(tab);
+                if (window.location.hash !== "#" + tab) window.location.hash = tab;
+            };
             const [mode, setMode] = useState("offline");
             const [running, setRunning] = useState(false);
             const [progress, setProgress] = useState(0);
@@ -727,6 +799,8 @@
             const [sfreq, setSfreq] = useState(250);
             const [snr, setSnr] = useState(-5);
             const [filterType, setFilterType] = useState("lms");
+            const [classifier, setClassifier] = useState("auto");
+            const [resultsVersion, setResultsVersion] = useState(0);
             const [dataset, setDataset] = useState("physionet");
             const [datasetOptions, setDatasetOptions] = useState([]);
             const [subjects, setSubjects] = useState("1 2 3");
@@ -848,6 +922,7 @@
                 socket.on("dataset_loaded", (data) => {
                     addLog(`Dataset ${data.dataset || ''}: ${data.n_trials} trials, ${data.n_channels}ch, ${data.sfreq}Hz`, "success");
                 });
+                socket.on("command_complete", () => setResultsVersion(v => v + 1));
 
                 return () => {
                     socket.off("connected");
@@ -867,6 +942,7 @@
                     socket.off("stream_trial");
                     socket.off("filter_progress");
                     socket.off("dataset_loaded");
+                    socket.off("command_complete");
                 };
             }, [addLog]);
 
@@ -883,7 +959,7 @@
                 setStreamPrediction(null);
                 setAdaptEvents([]);
                 socket.emit("start_pipeline", {
-                    mode, channels, sfreq, snr, filter: filterType,
+                    mode, channels, sfreq, snr, filter: filterType, classifier,
                     dataset, subjects, epochs: Number(epochs), batch_size: Number(batchSize)
                 });
             };
@@ -911,20 +987,24 @@
 
                     <div className="top-nav">
                         <button className={`tab-btn ${activeTab === 'pipeline' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('pipeline')}>
+                                onClick={() => goTab('pipeline')}>
                             Live Pipeline
                         </button>
                         <button className={`tab-btn ${activeTab === 'studies' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('studies')}>
+                                onClick={() => goTab('studies')}>
                             Study Results
                         </button>
                         <button className={`tab-btn ${activeTab === 'uda' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('uda')}>
+                                onClick={() => goTab('uda')}>
                             UDA Runs
                         </button>
                         <button className={`tab-btn ${activeTab === 'commands' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('commands')}>
+                                onClick={() => goTab('commands')}>
                             Run Commands
+                        </button>
+                        <button className={`tab-btn ${activeTab === 'files' ? 'active' : ''}`}
+                                onClick={() => goTab('files')}>
+                            Files &amp; Data
                         </button>
                         <span className="nav-hint">offline assets &nbsp;•&nbsp; saved validated CSV/JSON only</span>
                     </div>
@@ -968,6 +1048,14 @@
                                     <select value={filterType} onChange={e => setFilterType(e.target.value)} disabled={running}>
                                         <option value="lms">LMS</option>
                                         <option value="rls">RLS</option>
+                                    </select>
+                                </div>
+                                <div className="control-group">
+                                    <label>Classifier</label>
+                                    <select value={classifier} onChange={e => setClassifier(e.target.value)} disabled={running}>
+                                        <option value="auto">auto (CV best)</option>
+                                        <option value="svm">SVM</option>
+                                        <option value="lda">LDA</option>
                                     </select>
                                 </div>
                                 <div className="control-group">
@@ -1114,11 +1202,13 @@
                         </main>
                     </div>
                     ) : activeTab === "studies" ? (
-                        <StudyResultsView />
+                        <StudyResultsView version={resultsVersion} />
                     ) : activeTab === "uda" ? (
-                        <UDAView />
+                        <UDAView version={resultsVersion} />
+                    ) : activeTab === "commands" ? (
+                        <CommandLauncherView version={resultsVersion} />
                     ) : (
-                        <CommandLauncherView />
+                        <FilesDataView version={resultsVersion} />
                     )}
                 </div>
             );
@@ -1157,7 +1247,7 @@
             return <div className="chart-canvas"><canvas ref={canvasRef}></canvas></div>;
         }
 
-        function StudyResultsView() {
+        function StudyResultsView({ version }) {
             const [studyKey, setStudyKey] = useState("fidelity");
             const [bundleNotice, setBundleNotice] = useState(null);
             const [study, setStudy] = useState(null);
@@ -1179,7 +1269,7 @@
                     .catch(e => { if (alive) setError(e.message); })
                     .finally(() => { if (alive) setLoading(false); });
                 return () => { alive = false; };
-            }, [studyKey]);
+            }, [studyKey, version]);
 
             const rows = study?.tables?.[STUDY_SUMMARY_KEY[studyKey]] || [];
             const groupField = studyKey === "fidelity" ? "condition"
@@ -1245,9 +1335,13 @@
 
                     <div className="bundle-bar">
                         <span className="bundle-label">Portable results (for another PC)</span>
-                        <a className="bundle-btn" href="/api/results-bundle/export"
-                           title="Download all validated CSV/JSON/XLSX/PNG + checksum manifest">
-                            ↓ Export Results Bundle (.zip)
+                        <a className="bundle-btn" href="/api/results-bundle/export?scope=studies"
+                           title="All saved runs of the 3 studies + controller + key pipeline outputs, with SHA-256 manifest">
+                            ↓ Export Studies Bundle (.zip)
+                        </a>
+                        <a className="bundle-btn" href="/api/results-bundle/export?scope=all"
+                           title="Everything above plus every results/ run folder and figure (~300 MB)">
+                            ↓ Export All Outputs (.zip)
                         </a>
                         <label className="bundle-btn" title="Restore a previously exported bundle on this PC">
                             ↑ Import Results Bundle
@@ -2138,8 +2232,9 @@
         }
 
         // -------------------- Run Commands tab (allowlisted study CLIs) --------------------
-        function CommandLauncherView() {
-            const [catalog, setCatalog] = useState({ presets: [], targets: {}, state: {} });
+        function CommandLauncherView({ version }) {
+            const [catalog, setCatalog] = useState({ presets: [], targets: {}, target_available: {}, state: {} });
+            const [helpText, setHelpText] = useState(null);
             const [selectedPreset, setSelectedPreset] = useState("fidelity_smoke");
             const [target, setTarget] = useState("module:signal_fidelity_study.run_expanded");
             const [args, setArgs] = useState("--smoke");
@@ -2157,6 +2252,8 @@
                     .then(d => { if (d) setCacheInfo(d); })
                     .catch(() => {});
             }, []);
+
+            useEffect(() => { if (version) loadCache(); }, [version, loadCache]);
 
             const refreshStatus = useCallback(() => {
                 fetch("/api/commands/status")
@@ -2265,6 +2362,18 @@
                 setNotice({ error: false, text: "Stop requested — terminating process tree..." });
             };
 
+            const showHelp = async () => {
+                setError(null);
+                setHelpText("Loading CLI help...");
+                try {
+                    const res = await fetch("/api/commands/help?target=" + encodeURIComponent(target));
+                    const d = await res.json().catch(() => ({}));
+                    setHelpText(res.ok ? (d.help || "No help available.") : (d.error || `HTTP ${res.status}`));
+                } catch (e) {
+                    setHelpText(e.message);
+                }
+            };
+
             const prepareDatasets = async (keys) => {
                 if (!keys.length) {
                     setError("Select at least one dataset first");
@@ -2359,6 +2468,9 @@
                         </div>
 
                         {active?.warning && <div className="cmd-warning">⚠ {active.warning}</div>}
+                        {catalog.target_available?.[target] === false && (
+                            <div className="cmd-warning">⚠ This user-owned entrypoint is not present in this checkout (local files stay off GitHub).</div>
+                        )}
                         {error && <div className="cmd-notice error">{error}</div>}
                         {notice && <div className={`cmd-notice ${notice.error ? 'error' : ''}`}>{notice.text}</div>}
 
@@ -2373,7 +2485,9 @@
                                     setNotice(null);
                                 }} disabled={running}>
                                     {Object.entries(catalog.targets || {}).map(([t, desc]) => (
-                                        <option key={t} value={t}>{t} — {desc}</option>
+                                        <option key={t} value={t}>
+                                            {t} — {desc}{catalog.target_available?.[t] === false ? ' [not in checkout]' : ''}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
@@ -2410,7 +2524,17 @@
                                                  ? `Last exit code: ${cmdState.returncode}`
                                                  : 'Idle'}
                                 </span>
+                                <button className="ghost-btn" onClick={showHelp} disabled={running}>⌘ Show --help flags</button>
                             </div>
+                            {helpText && (
+                                <div className="preview-box" style={{marginTop:12}}>
+                                    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6}}>
+                                        <strong style={{fontSize:11}}>CLI help: {target}</strong>
+                                        <button className="ghost-btn" style={{padding:'3px 8px'}} onClick={() => setHelpText(null)}>✕ Close</button>
+                                    </div>
+                                    <pre className="note-pre">{helpText}</pre>
+                                </div>
+                            )}
                         </div>
 
                         <div className="chart-card full">
@@ -2425,6 +2549,419 @@
                             </div>
                         </div>
                     </main>
+                </div>
+            );
+        }
+
+        // -------------------- Files & Data tab --------------------
+        const RUN_GROUPS_UI = [
+            { key: "fidelity", label: "Signal Fidelity runs", root: "fidelity", prefix: "runs/" },
+            { key: "robust", label: "Robust Noise Shift runs", root: "robust", prefix: "runs/" },
+            { key: "uda", label: "UDA runs", root: "results_uda", prefix: "" },
+            { key: "pipeline", label: "Original pipeline runs", root: "results", prefix: "" },
+            { key: "controller", label: "Controller phase-1 runs", root: "controller", prefix: "runs/" },
+        ];
+
+        function fmtSize(bytes) {
+            if (!bytes) return "0 B";
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        }
+
+        function FilePreview({ item }) {
+            const [data, setData] = useState(null);
+            const [error, setError] = useState(null);
+            useEffect(() => {
+                if (!item) return;
+                let alive = true;
+                setData(null);
+                setError(null);
+                fetch(item.preview_url)
+                    .then(async r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+                    .then(d => { if (alive) setData(d); })
+                    .catch(e => { if (alive) setError(e.message); });
+                return () => { alive = false; };
+            }, [item]);
+            if (!item) return null;
+            return (
+                <div className="preview-box">
+                    <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8}}>
+                        <strong style={{fontSize:11.5}}>{item.name}</strong>
+                        <div className="cmd-actions">
+                            <a className="bundle-btn" href={item.download_url}>↓ Download</a>
+                            <button className="ghost-btn" style={{padding:'4px 9px'}} onClick={() => {
+                                fetch("/api/files/open", {method:"POST", headers:{"Content-Type":"application/json"},
+                                      body: JSON.stringify({path: item.rel})}).catch(() => {});
+                            }}>↗ Open</button>
+                        </div>
+                    </div>
+                    {item.kind === "image" ? (
+                        <img src={item.preview_url} alt={item.name}/>
+                    ) : error ? (
+                        <div className="empty-state">Preview unavailable: {error}</div>
+                    ) : !data ? (
+                        <div className="empty-state">Loading preview...</div>
+                    ) : data.type === "table" ? (
+                        <>
+                            <DataTable rows={data.rows || []}/>
+                            {data.truncated && <div style={{fontSize:10, color:'var(--text-muted)', marginTop:6}}>First 250 rows shown — download the CSV for the full table.</div>}
+                        </>
+                    ) : data.type === "json" ? (
+                        <pre className="note-pre">{JSON.stringify(data.data, null, 2)}</pre>
+                    ) : data.type === "text" ? (
+                        <pre className="note-pre">{data.text}{data.truncated ? '\n... [truncated]' : ''}</pre>
+                    ) : (
+                        <div className="empty-state">Binary file ({fmtSize(data.bytes)}) — use Download.</div>
+                    )}
+                </div>
+            );
+        }
+
+        function FilesDataView({ version }) {
+            const [section, setSection] = useState("runs");
+            const [group, setGroup] = useState("fidelity");
+            const [runs, setRuns] = useState([]);
+            const [selectedRun, setSelectedRun] = useState(null);
+            const [runFiles, setRunFiles] = useState([]);
+            const [previewItem, setPreviewItem] = useState(null);
+            const [roots, setRoots] = useState({});
+            const [browseRoot, setBrowseRoot] = useState("results");
+            const [browseSub, setBrowseSub] = useState("");
+            const [browseData, setBrowseData] = useState({ dirs: [], files: [] });
+            const [datasetKeys, setDatasetKeys] = useState([]);
+            const [cacheFiles, setCacheFiles] = useState([]);
+            const [inspectMode, setInspectMode] = useState("dataset");
+            const [insDataset, setInsDataset] = useState("bci2a");
+            const [insSubject, setInsSubject] = useState(1);
+            const [insTrial, setInsTrial] = useState(0);
+            const [insChannel, setInsChannel] = useState(0);
+            const [insFile, setInsFile] = useState("");
+            const [insSeconds, setInsSeconds] = useState("");
+            const [dataPreviews, setDataPreviews] = useState([]);
+            const [notice, setNotice] = useState(null);
+            const [error, setError] = useState(null);
+
+            const loadRoots = useCallback(() => {
+                fetch("/api/files/roots").then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d) setRoots(d.roots || {}); }).catch(() => {});
+            }, []);
+            const loadDataPreviews = useCallback(() => {
+                fetch("/api/files/browse?root=results").then(r => r.ok ? r.json() : null)
+                    .then(d => {
+                        if (d) setDataPreviews((d.files || []).filter(f => /^data_preview_.*\.png$/.test(f.name))
+                            .sort((a, b) => b.name.localeCompare(a.name)));
+                    }).catch(() => {});
+            }, []);
+            const loadRuns = useCallback(() => {
+                fetch("/api/files/runs?group=" + encodeURIComponent(group))
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+                    .then(d => { setRuns(d.runs || []); setSelectedRun(null); setRunFiles([]); setPreviewItem(null); })
+                    .catch(e => setError(e.message));
+            }, [group]);
+            const loadBrowse = useCallback(() => {
+                const q = `/api/files/browse?root=${encodeURIComponent(browseRoot)}&sub=${encodeURIComponent(browseSub)}`;
+                fetch(q).then(r => r.ok ? r.json() : null)
+                    .then(d => { if (d) setBrowseData(d); }).catch(() => {});
+            }, [browseRoot, browseSub]);
+            const loadCacheFiles = useCallback(() => {
+                fetch("/api/files/cache-files?dataset=" + encodeURIComponent(insDataset))
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => {
+                        if (d) {
+                            const usable = (d.files || []).filter(f => f.inspectable);
+                            setCacheFiles(usable);
+                            setInsFile(prev => usable.some(f => f.path === prev) ? prev : (usable[0]?.path || ""));
+                        }
+                    }).catch(() => {});
+            }, [insDataset]);
+
+            useEffect(() => {
+                fetch("/api/datasets").then(r => r.ok ? r.json() : null)
+                    .then(d => setDatasetKeys((d?.datasets || []).filter(k => k !== "all"))).catch(() => {});
+                loadRoots();
+                loadDataPreviews();
+            }, [loadRoots, loadDataPreviews]);
+            useEffect(() => { loadRuns(); }, [loadRuns, version]);
+            useEffect(() => { loadBrowse(); }, [loadBrowse, version]);
+            useEffect(() => { loadCacheFiles(); }, [loadCacheFiles]);
+            useEffect(() => {
+                const onDone = () => { loadDataPreviews(); };
+                socket.on("command_complete", onDone);
+                return () => socket.off("command_complete", onDone);
+            }, [loadDataPreviews]);
+
+            const spec = RUN_GROUPS_UI.find(g => g.key === group);
+            const chooseRun = run => {
+                setSelectedRun(run);
+                setPreviewItem(null);
+                const sub = spec.prefix + run.name;
+                fetch(`/api/files/browse?root=${encodeURIComponent(spec.root)}&sub=${encodeURIComponent(sub)}`)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => setRunFiles(d?.files || [])).catch(() => {});
+            };
+            const inspect = async () => {
+                setError(null);
+                setNotice(null);
+                const payload = inspectMode === "list"
+                    ? { mode: "list" }
+                    : inspectMode === "dataset"
+                        ? { mode: "dataset", dataset: insDataset, subject: Number(insSubject),
+                            trial: Number(insTrial), channel: Number(insChannel) }
+                        : { mode: "file", file: insFile, seconds: insSeconds };
+                try {
+                    const res = await fetch("/api/data-inspect/run", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+                    setNotice("Inspection started — live stdout is in the Run Commands console; the generated PNG appears below.");
+                } catch (e) { setError(e.message); }
+            };
+            const openPath = async (path) => {
+                try {
+                    const res = await fetch("/api/files/open", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ path }),
+                    });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                } catch (e) { setError("Could not open: " + e.message); }
+            };
+
+            return (
+                <div className="files-view">
+                    <div className="cmd-head">
+                        <h2>Files &amp; Data</h2>
+                        <p>Browse every saved run, inspect real MOABB EEG data, and open output folders — the terminal equivalents, all in the UI.</p>
+                    </div>
+
+                    <div className="study-tabs" style={{marginBottom:14}}>
+                        {[
+                            { key: "runs", label: "Saved Runs (all)" },
+                            { key: "inspect", label: "Data Inspector" },
+                            { key: "explorer", label: "Output Folders & Artifacts" },
+                        ].map(t => (
+                            <button key={t.key} className={`study-tab ${section === t.key ? 'active' : ''}`}
+                                    onClick={() => setSection(t.key)}>{t.label}</button>
+                        ))}
+                    </div>
+
+                    {error && <div className="cmd-notice error" style={{marginBottom:10}}>{error}</div>}
+                    {notice && <div className="cmd-notice" style={{marginBottom:10}}>{notice}</div>}
+
+                    {section === "runs" && (
+                        <>
+                            <div className="study-tabs" style={{marginBottom:12}}>
+                                {RUN_GROUPS_UI.map(g => (
+                                    <button key={g.key} className={`study-tab ${group === g.key ? 'active' : ''}`}
+                                            onClick={() => setGroup(g.key)}>{g.label}</button>
+                                ))}
+                            </div>
+                            <div className="files-layout">
+                                <div className="files-panel">
+                                    <h3>{runs.length} saved {group} runs</h3>
+                                    <div className="run-list">
+                                        {runs.map(r => (
+                                            <button key={r.name}
+                                                    className={`run-item ${selectedRun?.name === r.name ? 'active' : ''}`}
+                                                    onClick={() => chooseRun(r)}>
+                                                <span className="r-name">{r.name}</span>
+                                                <span className="r-meta">{r.files} files • {r.mb} MB • {r.modified || ''}</span>
+                                            </button>
+                                        ))}
+                                        {!runs.length && <div className="empty-state">No saved runs in this folder yet.</div>}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="chart-card full">
+                                        <h3>{selectedRun ? selectedRun.name : "Select a run"}
+                                            <span>{selectedRun ? `${selectedRun.files} files • ${selectedRun.mb} MB` : "saved CSV / JSON / PNG / XLSX / log"}</span></h3>
+                                        {selectedRun && (
+                                            <div className="cmd-actions" style={{marginBottom:10}}>
+                                                <button className="ghost-btn" onClick={() => openPath(spec.prefix + selectedRun.name)}>
+                                                    ↗ Open run folder
+                                                </button>
+                                                {selectedRun.config && Object.keys(selectedRun.config).length > 0 && (
+                                                    <span style={{fontSize:10.5, color:'var(--text-muted)'}}>
+                                                        config: {Object.entries(selectedRun.config).map(([k,v]) => `${k}=${v}`).join(' • ')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                        {runFiles.length ? (
+                                            <table className="files-table">
+                                                <thead><tr><th>File</th><th>Size</th><th>Actions</th></tr></thead>
+                                                <tbody>
+                                                    {runFiles.map(f => (
+                                                        <tr key={f.rel}>
+                                                            <td>{f.name}</td>
+                                                            <td>{fmtSize(f.bytes)}</td>
+                                                            <td>
+                                                                <button onClick={() => setPreviewItem(f)}>Preview</button>
+                                                                <a href={f.download_url}>↓ Download</a>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        ) : (
+                                            <div className="empty-state">Choose a run on the left to list its files.</div>
+                                        )}
+                                        <FilePreview item={previewItem}/>
+                                    </div>
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {section === "inspect" && (
+                        <>
+                            <div className="charts-grid">
+                                <div className="chart-card">
+                                    <h3>Data Inspector <span>view_data.py — real shape, values, PSD &amp; preview PNG</span></h3>
+                                    <div className="cmd-actions" style={{marginBottom:10}}>
+                                        <button className={`ghost-btn ${inspectMode === 'dataset' ? 'active' : ''}`}
+                                                onClick={() => setInspectMode('dataset')}>Dataset mode</button>
+                                        <button className={`ghost-btn ${inspectMode === 'file' ? 'active' : ''}`}
+                                                onClick={() => setInspectMode('file')}>Raw cache file mode</button>
+                                        <button className="ghost-btn" onClick={() => {
+                                            setNotice(null); setError(null);
+                                            fetch("/api/data-inspect/run", {
+                                                method: "POST", headers: {"Content-Type":"application/json"},
+                                                body: JSON.stringify({mode:"list"}),
+                                            }).then(async r => {
+                                                const d = await r.json().catch(() => ({}));
+                                                if (!r.ok) setError(d.error || `HTTP ${r.status}`);
+                                                else setNotice("Dataset list started — see Run Commands live output.");
+                                            }).catch(e => setError(e.message));
+                                        }}>↻ List datasets (--list)</button>
+                                    </div>
+                                    {inspectMode === "dataset" ? (
+                                        <>
+                                            <div className="control-group">
+                                                <label>Dataset</label>
+                                                <select value={insDataset} onChange={e => setInsDataset(e.target.value)}>
+                                                    {datasetKeys.map(k => <option key={k} value={k}>{k}</option>)}
+                                                </select>
+                                            </div>
+                                            <div className="inline-grid">
+                                                <div className="control-group"><label>Subject</label>
+                                                    <input type="number" min="1" value={insSubject} onChange={e => setInsSubject(e.target.value)}/></div>
+                                                <div className="control-group"><label>Trial</label>
+                                                    <input type="number" min="0" value={insTrial} onChange={e => setInsTrial(e.target.value)}/></div>
+                                                <div className="control-group"><label>Channel</label>
+                                                    <input type="number" min="0" value={insChannel} onChange={e => setInsChannel(e.target.value)}/></div>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="control-group">
+                                                <label>Cache dataset (filter raw files)</label>
+                                                <select value={insDataset} onChange={e => setInsDataset(e.target.value)}>
+                                                    {datasetKeys.map(k => <option key={k} value={k}>{k}</option>)}
+                                                </select>
+                                            </div>
+                                            <div className="control-group">
+                                                <label>Raw EEG file ({cacheFiles.length} inspectable in cache)</label>
+                                                <select value={insFile} onChange={e => setInsFile(e.target.value)}>
+                                                    {cacheFiles.length ? cacheFiles.map(f => (
+                                                        <option key={f.path} value={f.path}>{f.name} ({fmtSize(f.bytes)})</option>
+                                                    )) : <option value="">No cached raw files for this dataset</option>}
+                                                </select>
+                                            </div>
+                                            <div className="control-group">
+                                                <label>Limit to first N seconds (optional)</label>
+                                                <input value={insSeconds} onChange={e => setInsSeconds(e.target.value)} placeholder="all"/>
+                                            </div>
+                                        </>
+                                    )}
+                                    <button className="cmd-run-btn" onClick={inspect} style={{marginTop:6}}>
+                                        ▶ Inspect {inspectMode === 'dataset' ? 'dataset' : 'raw file'}
+                                    </button>
+                                </div>
+                                <div className="chart-card">
+                                    <h3>Latest Data Preview PNG <span>results/data_preview_*.png</span></h3>
+                                    {dataPreviews.length ? (
+                                        <>
+                                            <div className="file-list" style={{marginBottom:8}}>
+                                                {dataPreviews.slice(0, 8).map(f => (
+                                                    <button key={f.rel} className="file-chip" onClick={() => setPreviewItem(f)}>{f.name}</button>
+                                                ))}
+                                            </div>
+                                            <FilePreview item={previewItem || dataPreviews[0]}/>
+                                        </>
+                                    ) : (
+                                        <div className="empty-state">No data_preview PNG saved yet. Run an inspection on the left.</div>
+                                    )}
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {section === "explorer" && (
+                        <>
+                            <div className="inline-grid" style={{marginBottom:14}}>
+                                {Object.values(roots).map(r => (
+                                    <div className="mini-card" key={r.key}>
+                                        <div className="m-title">{r.label}</div>
+                                        <div className="m-meta">{r.files} files • {r.mb} MB</div>
+                                        <div className="cmd-actions" style={{marginTop:8}}>
+                                            <button className="ghost-btn" style={{padding:'4px 9px'}}
+                                                    onClick={() => { setBrowseRoot(r.key); setBrowseSub(""); }}>Browse</button>
+                                            <button className="ghost-btn" style={{padding:'4px 9px'}}
+                                                    onClick={() => openPath(r.key === 'docs' ? '.' : r.path)}>↗ Open folder</button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="chart-card full">
+                                <h3>Folder Browser <span>{browseRoot}{browseSub ? '/' + browseSub : ''}</span></h3>
+                                <div className="cmd-actions" style={{marginBottom:10}}>
+                                    <div className="control-group" style={{marginBottom:0, minWidth:220}}>
+                                        <label>Root</label>
+                                        <select value={browseRoot} onChange={e => { setBrowseRoot(e.target.value); setBrowseSub(""); }}>
+                                            {Object.keys(roots).map(k => <option key={k} value={k}>{k}</option>)}
+                                        </select>
+                                    </div>
+                                    {browseSub && (
+                                        <button className="ghost-btn" onClick={() =>
+                                            setBrowseSub(browseSub.split('/').slice(0, -1).join('/'))}>↑ Up one level</button>
+                                    )}
+                                    <button className="ghost-btn" onClick={loadBrowse}>↻ Refresh</button>
+                                </div>
+                                {browseData.dirs?.length ? (
+                                    <div className="file-list" style={{marginBottom:10}}>
+                                        {browseData.dirs.map(d => (
+                                            <button key={d.rel} className="file-chip"
+                                                    onClick={() => setBrowseSub(browseRoot === 'mne_data'
+                                                        ? (browseSub ? browseSub + '/' + d.name : d.name) : d.rel.replace(browseRoot + '/', ''))}>
+                                                📁 {d.name} ({d.files})
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : null}
+                                {browseData.files?.length ? (
+                                    <table className="files-table">
+                                        <thead><tr><th>File</th><th>Size</th><th>Actions</th></tr></thead>
+                                        <tbody>
+                                            {browseData.files.map(f => (
+                                                <tr key={f.rel}>
+                                                    <td>{f.name}</td>
+                                                    <td>{fmtSize(f.bytes)}</td>
+                                                    <td>
+                                                        <button onClick={() => setPreviewItem(f)}>Preview</button>
+                                                        <a href={f.download_url}>↓ Download</a>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                ) : <div className="empty-state">No files in this folder.</div>}
+                                <FilePreview item={previewItem}/>
+                            </div>
+                        </>
+                    )}
                 </div>
             );
         }

@@ -143,6 +143,8 @@ pip install -r requirements_core.txt
 | `braindecode` | Advanced EEG deep learning | Optional |
 | `flask` | Web server for dashboard | Optional |
 | `flask-socketio` | Real-time WebSocket communication | Optional |
+| `openpyxl` | Excel summaries and study workbooks | Optional |
+| `pytest` | Controller unit test suite | Optional |
 
 **If `pip install` is slow, use:**
 ```
@@ -262,13 +264,13 @@ python dashboard/backend.py
 Then open your browser and go to: **http://localhost:5000**
 
 The dashboard is **offline-capable** (all JS, Chart.js and Inter fonts are vendored under
-`dashboard/static/vendor/`) and has **four tabs**:
+`dashboard/static/vendor/`, no CDN) and has **five tabs** that cover the terminal workflows:
 
 **1. Live Pipeline** — the original denoising pipeline:
 - Real-time EEG signal visualization
 - Mode selection (Offline / Real Dataset / Live Stream)
 - Dataset selector for every supported MOABB dataset (plus subject IDs)
-- Parameter controls (channels, noise level, filter type)
+- Parameter controls (channels, noise level, filter type, classifier `auto`/`svm`/`lda`)
 - Live metrics (SNR, accuracy, latency)
 - Training loss chart, confusion matrix and ROC curve
 - Stop button and last saved run summary (`results/dashboard_last_run.json`)
@@ -279,7 +281,12 @@ The dashboard is **offline-capable** (all JS, Chart.js and Inter fonts are vendo
 - Provenance, source run names, validation check counts, and per-file downloads
 - **Export / Import Results Bundle (.zip)**: generated outputs are git-ignored, so this
   packages all exact validated CSV/JSON/MD/XLSX/PNG files with SHA-256 checksums for
-  transferring to another machine (`py dashboard/results_bundle.py export|import` also works)
+  transferring to another machine. Two download scopes: `studies` (3 studies + controller +
+  key pipeline outputs) and `all` (every `results/` file). CLI equivalent:
+  ```
+  py -m dashboard.results_bundle export --scope studies --out results/results_bundle.zip
+  py -m dashboard.results_bundle import results/results_bundle.zip
+  ```
 
 **3. UDA Runs** — browser and launcher for the cross-subject framework:
 - Lists every `results_uda/run_*` folder (dataset, methods, best accuracy)
@@ -293,16 +300,59 @@ The UDA tab talks to the backend via `/api/uda/runs`, `/api/uda/run/<name>`,
 `/api/uda/figure/<run>/<file>`, `/api/uda/excel/<file>` and `/api/uda/run` (POST). Outputs still go to
 `results_uda/`; the original `results/` folder is untouched.
 
-**4. Run Commands** — terminal-equivalent study launcher:
-- Allowlisted presets for Signal Fidelity, Robust Noise Shift, UDA (including the strict
-  baseline rerun and aggregation/paper analysis), and the original pipeline/streamer CLIs
-- Editable terminal arguments, exact command preview, live stdout/stderr stream, Stop button
-  (terminates the whole process tree on Windows)
-- No shell execution, path traversal or output-directory overrides are permitted; every run
-  uses `cwd=<repo root>` and keeps each study's outputs in its own folders
+**4. Run Commands** — terminal-equivalent launcher for every allowlisted entrypoint:
+- 26 presets across 16 targets: Signal Fidelity, Robust Noise Shift, UDA (strict baseline
+  rerun, aggregation, paper analysis), original pipeline/streamer, `view_data.py`,
+  `make_results_excel.py`, `make_paper_tables.py`, `make_viva_excel.py`, controller
+  phase-1 simulation and pytest suite, dataset pre-download and results bundle CLI
+- Editable terminal arguments, exact command preview, **Show --help flags** button
+  (`/api/commands/help`), live stdout/stderr stream, Stop button (terminates the whole
+  process tree on Windows), and a warning when a user-owned local target is absent
+- No shell execution or path traversal; path-valued flags are confined to one approved
+  root per target, and the three study runners cannot redirect their output folders at all.
+  Every run uses `cwd=<repo root>`; the controller and pytest targets get `PYTHONPATH`
+  for `realtime_lr_rest_controller/src` automatically.
 - **Dataset Cache**: exact `MNE_DATA` file/subject counts for all 13 MOABB datasets, with
   one-click pre-download (`/api/datasets/cache`, `/api/datasets/prepare`). Missing datasets
   also download automatically when a study CLI runs, with progress in the live log.
+
+**5. Files & Data** — terminal-equivalent file access:
+- **Saved Runs (all)**: browse every saved run folder in all five groups (fidelity, robust,
+  UDA, original pipeline, controller) with file count, size, timestamp and `config.json`
+  summary; preview CSV tables, JSON, text and PNG images; download or open the folder
+- **Data Inspector**: UI for `view_data.py` (`--list`, dataset/subject/trial/channel mode,
+  or absolute cached raw EDF/FIF/SET/VHDR/GDF file mode with optional `--seconds`);
+  live stdout goes to the Run Commands console and the generated
+  `results/data_preview_*.png` appears in the preview pane
+- **Output Folders & Artifacts**: root/cache folder sizes, safe folder browser with
+  upload-free preview/download, and **Open folder** in the OS file manager
+- Reads are confined to allowlisted roots (`results/`, `results_uda/`, study folders,
+  controller folder, `MNE_DATA`, root docs) via `/api/files/*`.
+
+### Terminal command → Dashboard UI parity
+
+| Terminal command | Dashboard tab / control |
+|------------------|-------------------------|
+| `py run_pipeline.py --mode offline\|dataset ...` | Live Pipeline (all flags incl. classifier) or Run Commands (`pipeline_*`) |
+| `py run_streaming.py --duration 30` | Run Commands → Mock LSL streamer |
+| `py -m signal_fidelity_study.run_expanded ...` | Run Commands → Signal Fidelity presets |
+| `py -m robust_eeg_noise_shift_study.runner ...` | Run Commands → Robust Noise Shift presets |
+| `py -m uda_cross_subject.run_uda ...` | UDA Runs launcher or Run Commands |
+| `py -m uda_cross_subject.aggregate_100pct` | Run Commands → UDA 100% aggregation |
+| `py -m uda_cross_subject.paper_analysis` | Run Commands → UDA paper analysis (local user-owned file) |
+| `.\uda_cross_subject\re_run_strict_baseline.ps1` | Run Commands → UDA strict baseline rerun (~2.5 h, local user-owned file) |
+| `py view_data.py --list\|--dataset\|--file` | Files & Data → Data Inspector |
+| `py make_results_excel.py --base results --master` | Run Commands → Build pipeline Excel summary |
+| `py make_paper_tables.py` / `py make_viva_excel.py` | Run Commands → Reports & Exports |
+| `py -m dashboard.download_datasets --datasets ...` | Run Commands or Dataset Cache panel |
+| `py -m dashboard.results_bundle export\|import` | Study Results → Export/Import Bundle, or Run Commands |
+| `py realtime_lr_rest_controller/src/realtime_lr_rest_controller/run_phase1.py ...` | Run Commands → LR/Rest controller phase-1 |
+| `py -m pytest realtime_lr_rest_controller/tests -q` | Run Commands → Controller pytest suite |
+| Open `results*/`, `MNE_DATA`, preview CSV/PNG | Files & Data → Saved Runs / Output Folders |
+
+User-owned UDA files (`uda_cross_subject/paper_analysis.py`,
+`uda_cross_subject/re_run_strict_baseline.ps1`) stay local and are never committed; on a
+fresh clone those two presets are marked *not in checkout* until you copy the files over.
 
 ---
 

@@ -9,6 +9,9 @@ results/run_*/
 results/*.xlsx
 results/*.csv
 results/dashboard_last_run.json
+results/data_preview_*.png
+results_bundle*.zip
+results/results_bundle*.zip
 
 # UDA framework outputs (experimental results, not source code)
 results_uda/
